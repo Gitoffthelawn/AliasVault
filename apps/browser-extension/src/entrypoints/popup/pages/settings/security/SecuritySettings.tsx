@@ -1,10 +1,11 @@
+import { SETTINGS_ICONS } from '@aliasvault/client/settings/SettingsIcons';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import AlertMessage from '@/entrypoints/popup/components/AlertMessage';
-import PageTitle from '@/entrypoints/popup/components/PageTitle';
 import { SettingsGroup, SettingsRow } from '@/entrypoints/popup/components/Settings/SettingsMenu';
+import SettingsPageHeader from '@/entrypoints/popup/components/Settings/SettingsPageHeader';
 import { useDb } from '@/entrypoints/popup/context/DbContext';
 
 /**
@@ -18,10 +19,7 @@ const SecuritySettings: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <PageTitle>{t('settings.accountSecurity')}</PageTitle>
-        <p className="text-sm text-gray-600 dark:text-gray-400">{t('settings.securitySettings.description')}</p>
-      </div>
+      <SettingsPageHeader icon={SETTINGS_ICONS.security} title={t('settings.accountSecurity')} description={t('settings.securitySettings.description')} />
 
       {dbContext.isOffline && <AlertMessage type="warning" message={offlineReason} />}
 
@@ -32,7 +30,7 @@ const SecuritySettings: React.FC = () => {
           onClick={() => navigate('/settings/security/change-password')}
           disabled={dbContext.isOffline}
           disabledReason={offlineReason}
-          icon="refresh"
+          icon={SETTINGS_ICONS.changePassword}
         />
         <SettingsRow
           id="active-sessions-button"
@@ -40,7 +38,7 @@ const SecuritySettings: React.FC = () => {
           onClick={() => navigate('/settings/security/active-sessions')}
           disabled={dbContext.isOffline}
           disabledReason={offlineReason}
-          icon="desktop-computer"
+          icon={SETTINGS_ICONS.sessions}
         />
         <SettingsRow
           id="auth-logs-button"
@@ -59,7 +57,7 @@ const SecuritySettings: React.FC = () => {
           onClick={() => navigate('/settings/security/change-username')}
           disabled={dbContext.isOffline}
           disabledReason={offlineReason}
-          icon="user"
+          icon={SETTINGS_ICONS.changeUsername}
         />
         <SettingsRow
           id="delete-account-button"
@@ -68,7 +66,7 @@ const SecuritySettings: React.FC = () => {
           danger
           disabled={dbContext.isOffline}
           disabledReason={offlineReason}
-          icon="trash"
+          icon={SETTINGS_ICONS.deleteAccount}
         />
       </SettingsGroup>
     </div>

@@ -1,15 +1,14 @@
-import React, { useState } from 'react';
+import { MenuView } from '@react-native-menu/menu';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, StyleSheet, Switch, TouchableWithoutFeedback, View } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { itemTypeSupportsAutofill } from '@aliasvault/client/items/ItemTypeRegistry';
 import type { Item } from '@aliasvault/models/vault';
 
 import { useColors } from '@/hooks/useColorScheme';
 
-import { ModalBackdrop } from '@/components/common/ModalBackdrop';
 import { ThemedText } from '@/components/themed/ThemedText';
-import { RobustPressable } from '@/components/ui/RobustPressable';
 import { UiIcon } from '@/components/ui/UiIcon';
 
 /**
@@ -25,96 +24,54 @@ type ItemAdvancedOptionsProps = {
 };
 
 /**
- * Gear in the item type bar that opens the item's less used options in a small card.
+ * Gear in the item type bar that opens the item's less used options in a native menu anchored to it.
  */
 export const ItemAdvancedOptions: React.FC<ItemAdvancedOptionsProps> = ({ isHiddenFromAutofill, onHiddenFromAutofillChange }) => {
   const { t } = useTranslation();
   const colors = useColors();
-  const [isOpen, setIsOpen] = useState(false);
-
-  const styles = StyleSheet.create({
-    gear: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 14,
-    },
-    header: {
-      alignItems: 'center',
-      borderBottomColor: colors.accentBorder,
-      borderBottomWidth: 1,
-      flexDirection: 'row',
-      paddingLeft: 16,
-      paddingRight: 8,
-      paddingVertical: 8,
-    },
-    label: {
-      color: colors.text,
-      flex: 1,
-      fontSize: 16,
-      fontWeight: '500',
-    },
-    modalContainer: {
-      flex: 1,
-      justifyContent: 'center',
-      padding: 20,
-    },
-    modalContent: {
-      backgroundColor: colors.background,
-      borderColor: colors.accentBorder,
-      borderRadius: 12,
-      borderWidth: 1,
-      overflow: 'hidden',
-    },
-    option: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: 12,
-      padding: 16,
-    },
-    title: {
-      color: colors.text,
-      flex: 1,
-      fontSize: 17,
-      fontWeight: '600',
-    },
-    titleClose: {
-      padding: 8,
-    },
-  });
 
   return (
-    <>
-      <RobustPressable style={styles.gear} onPress={() => setIsOpen(true)} accessibilityLabel={t('settings.advancedOptions')} testID="item-advanced-options">
+    <MenuView
+      style={styles.gear}
+      title={t('settings.advancedOptions')}
+      isAnchoredToRight
+      actions={[{ id: 'show-in-autofill', title: t('items.autofillVisibility.show'), state: isHiddenFromAutofill ? 'off' : 'on' }]}
+      onPressAction={() => onHiddenFromAutofillChange(!isHiddenFromAutofill)}
+    >
+      <View accessible accessibilityRole="button" accessibilityLabel={t('settings.advancedOptions')} testID="item-advanced-options">
         <UiIcon name="cog" size={18} color={colors.primary} />
-      </RobustPressable>
-
-      <Modal visible={isOpen} transparent animationType="fade" onRequestClose={() => setIsOpen(false)}>
-        <ModalBackdrop />
-        <TouchableWithoutFeedback onPress={() => setIsOpen(false)}>
-          <View style={styles.modalContainer}>
-            <TouchableWithoutFeedback>
-              <View style={styles.modalContent}>
-                <View style={styles.header}>
-                  <ThemedText style={styles.title}>{t('settings.advancedOptions')}</ThemedText>
-                  <RobustPressable style={styles.titleClose} onPress={() => setIsOpen(false)} accessibilityLabel={t('common.close')}>
-                    <UiIcon name="x" size={20} color={colors.textMuted} />
-                  </RobustPressable>
-                </View>
-                <View style={styles.option}>
-                  <ThemedText style={styles.label}>{t('items.autofillVisibility.show')}</ThemedText>
-                  <Switch
-                    value={!isHiddenFromAutofill}
-                    onValueChange={(shown) => onHiddenFromAutofillChange(!shown)}
-                    trackColor={{ false: colors.accentBorder, true: colors.primary }}
-                    accessibilityLabel={t('items.autofillVisibility.show')}
-                    testID="item-show-in-autofill"
-                  />
-                </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
-    </>
+      </View>
+    </MenuView>
   );
 };
+
+/**
+ * The line shown on an item that is hidden from autofill, in the item view and below the type bar while editing.
+ */
+export const AutofillHiddenLabel: React.FC<{ style?: StyleProp<ViewStyle> }> = ({ style }) => {
+  const { t } = useTranslation();
+  const colors = useColors();
+
+  return (
+    <View style={[styles.hiddenLabel, style]} testID="item-autofill-hidden">
+      <UiIcon name="eye-off" size={13} color={colors.textMuted} />
+      <ThemedText style={[styles.hiddenLabelText, { color: colors.textMuted }]}>{t('items.autofillVisibility.hidden')}</ThemedText>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  gear: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  hiddenLabel: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 4,
+  },
+  hiddenLabelText: {
+    fontSize: 12,
+  },
+});

@@ -103,17 +103,17 @@ impl FakeServer {
      */
 
     /// Store `db` as the personal manifest at `revision`, encrypted under `vek`, every bucket at the same revision.
-    pub fn publish(&mut self, db: &Connection, vek: &str, salt: &str, revision: i64) {
-        self.publish_with_blob_key(db, vek, salt, revision, vek);
+    pub fn publish(&mut self, db: &Connection, vek: &str, blob_ref_key: &str, revision: i64) {
+        self.publish_with_blob_key(db, vek, blob_ref_key, revision, vek);
     }
 
     /// [`publish`](Self::publish) with the blobs encrypted under another key, to serve blobs this device cannot open.
-    pub fn publish_with_blob_key(&mut self, db: &Connection, vek: &str, salt: &str, revision: i64, blob_key: &str) {
+    pub fn publish_with_blob_key(&mut self, db: &Connection, vek: &str, blob_ref_key: &str, revision: i64, blob_key: &str) {
         let personal = self.personal_manifest_id.clone();
         let canonicalized = vault_codec::canonicalize_from_sqlite(CanonicalizeInput {
             tables: read_tables(db),
             canonicalized_at: "2026-09-11T00:00:00.000Z".to_string(),
-            manifests: vec![ManifestSpec { manifest_id: personal.clone(), manifest_salt: salt.to_string() }],
+            manifests: vec![ManifestSpec { manifest_id: personal.clone(), blob_ref_key: blob_ref_key.to_string() }],
             stamp_unstamped_into: None,
         })
         .unwrap();
@@ -195,11 +195,11 @@ impl FakeServer {
     /// manifest and its buckets: the convergence check every multi-device scenario ends with.
     pub fn assert_converged(&self, host: &TestHost) {
         let server_manifest = self.open_personal(&host.vault_key);
-        let salt = server_manifest["manifestSalt"].as_str().unwrap();
+        let blob_ref_key = server_manifest["manifestSalt"].as_str().unwrap();
         let local = vault_codec::canonicalize_from_sqlite(CanonicalizeInput {
             tables: read_tables(&host.local),
             canonicalized_at: String::new(),
-            manifests: vec![ManifestSpec { manifest_id: self.personal_manifest_id.clone(), manifest_salt: salt.to_string() }],
+            manifests: vec![ManifestSpec { manifest_id: self.personal_manifest_id.clone(), blob_ref_key: blob_ref_key.to_string() }],
             stamp_unstamped_into: None,
         })
         .unwrap();
@@ -220,17 +220,17 @@ impl FakeServer {
             return None;
         }
         match (method, path) {
-            ("GET", "Status") => Some(match self.faults.status_http {
+            ("GET", "status") => Some(match self.faults.status_http {
                 Some(status) => (status, json!({})),
                 None => (200, self.status()),
             }),
-            ("GET", "Vault") => Some((200, self.vault())),
-            ("POST", "Vault") => self.write_vault(body?),
-            ("POST", "Vault/blobs") => Some((200, self.upload_blobs(body?))),
-            ("POST", "Vault/blobs/missing" | "Vault/blobs/download") if body?["hashes"].as_array().is_some_and(|h| h.len() > MAX_HASHES_PER_REQUEST) => Some((400, json!({ "code": "INVALID_REQUEST", "statusCode": 400 }))),
-            ("POST", "Vault/blobs/missing") => Some((200, self.missing_blobs(body?))),
-            ("POST", "Vault/blobs/download") => Some((200, self.download_blobs(body?))),
-            ("GET", "VaultKey/Password") => Some((200, json!({ "vaultKey": self.vault_key }))),
+            ("GET", "vault") => Some((200, self.vault())),
+            ("POST", "vault") => self.write_vault(body?),
+            ("POST", "vault/blobs") => Some((200, self.upload_blobs(body?))),
+            ("POST", "vault/blobs/missing" | "vault/blobs/download") if body?["hashes"].as_array().is_some_and(|h| h.len() > MAX_HASHES_PER_REQUEST) => Some((400, json!({ "code": "INVALID_REQUEST", "statusCode": 400 }))),
+            ("POST", "vault/blobs/missing") => Some((200, self.missing_blobs(body?))),
+            ("POST", "vault/blobs/download") => Some((200, self.download_blobs(body?))),
+            ("GET", "vaultkey/password") => Some((200, json!({ "vaultKey": self.vault_key }))),
             _ => None,
         }
     }

@@ -8,6 +8,7 @@
 namespace AliasVault.Api.Controllers.V2;
 
 using AliasServerDb;
+using AliasServerDb.Factories;
 using AliasVault.Api.Controllers.Abstracts;
 using AliasVault.Api.Headers;
 using AliasVault.Api.Helpers;
@@ -17,6 +18,7 @@ using AliasVault.Shared.Models.Enums;
 using AliasVault.Shared.Models.WebApi;
 using AliasVault.Shared.Models.WebApi.V2.Vault;
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -74,17 +76,34 @@ public class StatusController(IAliasServerDbContextFactory dbContextFactory, Use
         var clientInfo = ClientHeaderInfo.Parse(ClientHeader);
         var clientSupported = VersionHelper.IsClientVersionSupported(clientInfo.ClientName, clientInfo.ClientVersion, AppInfo.MinimumClientVersions, AppInfo.MinimumClientVersion, AppInfo.UnsupportedClientVersions);
 
+        var openInvitationIds = await GroupHelper.GetOpenInvitationIdsAsync(context, user.Id, timeProvider.GetUtcNow().UtcDateTime - GroupHelper.InvitationLifetime);
+
         return Ok(new StatusModels.StatusResponse
         {
             ClientVersionSupported = clientSupported,
             ServerVersion = AppInfo.GetFullVersion(),
             SrpSalt = encryptionSettings.Salt,
-            ManifestRevisions = manifestRevisions,
             PersonalManifestId = personalManifestId,
+            ManifestRevisions = manifestRevisions,
             BucketRevisions = bucketRevisions,
+            ManifestInvitationsRevision = GroupHelper.ComputeInvitationsRevision(openInvitationIds),
             Capabilities = await capabilityService.GetCapabilitiesAsync(user.Id, ClientHeader),
             EmailDomains = EmailDomainHelper.GetEmailDomains(config),
-            PendingSharingInvitations = await GroupHelper.CountOpenInvitationsAsync(context, user.Id, timeProvider.GetUtcNow().UtcDateTime - GroupHelper.InvitationLifetime),
+            PendingSharingInvitations = openInvitationIds.Count,
+        });
+    }
+
+    /// <summary>
+    /// Status endpoint for logged out clients: the server settings the login page needs.
+    /// </summary>
+    /// <returns>The public status response.</returns>
+    [AllowAnonymous]
+    [HttpGet("public")]
+    public IActionResult PublicStatus()
+    {
+        return Ok(new StatusModels.PublicStatusResponse
+        {
+            PublicRegistrationEnabled = config.PublicRegistrationEnabled,
         });
     }
 }

@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { StyleSheet, View, TouchableOpacity } from 'react-native';
+import { Platform, StyleSheet, View, TouchableOpacity } from 'react-native';
 
 import { isCredentialExchangeAvailable } from '@/utils/CredentialExchange';
 
 import { useColors } from '@/hooks/useColorScheme';
+import { useImportFromOtherApp } from '@/hooks/useImportFromOtherApp';
 import { useNavigationDebounce } from '@/hooks/useNavigationDebounce';
 import { useTranslation } from '@/hooks/useTranslation';
 
@@ -24,6 +25,7 @@ export default function ImportExportScreen(): React.ReactNode {
   const { showAlert } = useDialog();
   const router = useRouter();
   const navigate = useNavigationDebounce();
+  const importFromOtherApp = useImportFromOtherApp();
 
   const styles = StyleSheet.create({
     section: {
@@ -66,21 +68,17 @@ export default function ImportExportScreen(): React.ReactNode {
     <ThemedContainer>
       <ThemedScrollView>
         <SettingsHeader title={t('settings.importExport')} description={t('importExport.pageDescription')} icon="swap-horizontal" />
-        {/* Import: both options only explain where the import starts */}
+        {/* A transfer between apps starts in the sending app on iOS and in the receiving app on Android; the option for the other direction only explains that. */}
         <ThemedText style={styles.sectionTitle}>{t('settings.importSectionTitle')}</ThemedText>
         <View style={styles.section}>
           {isCredentialExchangeAvailable && (
             <>
-              <TouchableOpacity
-                style={styles.optionRow}
-                onPress={() => showAlert(t('settings.credentialExchange.importTitle'), t('settings.credentialExchange.importInstructionsIos'))}
-                testID="credential-exchange-import-link"
-              >
+              <TouchableOpacity style={styles.optionRow} onPress={importFromOtherApp} testID="credential-exchange-import-link">
                 <View style={styles.optionRowIcon}>
                   <Ionicons name="phone-portrait-outline" size={20} color={colors.text} />
                 </View>
                 <ThemedText style={styles.optionRowText}>{t('settings.credentialExchange.importTitle')}</ThemedText>
-                <Ionicons name="information-circle-outline" size={20} color={colors.textMuted} />
+                <Ionicons name={Platform.OS === 'android' ? 'chevron-forward' : 'information-circle-outline'} size={20} color={colors.textMuted} />
               </TouchableOpacity>
               <View style={styles.optionSeparator} />
             </>
@@ -98,12 +96,18 @@ export default function ImportExportScreen(): React.ReactNode {
         <View style={styles.section}>
           {isCredentialExchangeAvailable && (
             <>
-              <TouchableOpacity style={styles.optionRow} onPress={() => navigate(() => router.push('/(tabs)/settings/credential-exchange-export'))} testID="credential-exchange-export-link">
+              <TouchableOpacity
+                style={styles.optionRow}
+                onPress={() => Platform.OS === 'android'
+                  ? showAlert(t('settings.credentialExchange.exportTitle'), t('settings.credentialExchange.exportInstructionsAndroid'))
+                  : navigate(() => router.push('/(tabs)/settings/credential-exchange-export'))}
+                testID="credential-exchange-export-link"
+              >
                 <View style={styles.optionRowIcon}>
                   <Ionicons name="phone-portrait" size={20} color={colors.text} />
                 </View>
                 <ThemedText style={styles.optionRowText}>{t('settings.credentialExchange.exportTitle')}</ThemedText>
-                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+                <Ionicons name={Platform.OS === 'android' ? 'information-circle-outline' : 'chevron-forward'} size={20} color={colors.textMuted} />
               </TouchableOpacity>
               <View style={styles.optionSeparator} />
             </>

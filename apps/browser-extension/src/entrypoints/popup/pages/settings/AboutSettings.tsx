@@ -1,10 +1,12 @@
 import { type AboutLink, getAboutLinkGroups } from '@aliasvault/client/platform/AboutLinks';
 import { AppInfo } from '@aliasvault/client/platform/AppInfo';
+import { SETTINGS_ICONS } from '@aliasvault/client/settings/SettingsIcons';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import PageTitle from '@/entrypoints/popup/components/PageTitle';
 import { SettingsGroup, SettingsRow } from '@/entrypoints/popup/components/Settings/SettingsMenu';
+import SettingsPageHeader from '@/entrypoints/popup/components/Settings/SettingsPageHeader';
+import { useCapabilities } from '@/entrypoints/popup/context/CapabilityContext';
 import { useLoading } from '@/entrypoints/popup/context/LoadingContext';
 import { useApiUrl } from '@/entrypoints/popup/utils/ApiUrlUtility';
 
@@ -17,7 +19,7 @@ import { storage } from '#imports';
 const LINK_ICONS: Record<AboutLink['id'], UiIconName> = {
   contactSupport: 'mail',
   website: 'globe-alt',
-  documentation: 'document-text',
+  documentation: 'book-open',
   sourceCode: 'collection',
   privacyPolicy: 'shield-check',
   reportIssue: 'exclamation',
@@ -39,9 +41,9 @@ const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) =
 const AboutSettings: React.FC = () => {
   const { t } = useTranslation();
   const { setIsInitialLoading } = useLoading();
-  const { apiUrl, loadApiUrl, getDisplayUrl } = useApiUrl();
+  const { loadApiUrl, getDisplayUrl } = useApiUrl();
+  const hasCapability = useCapabilities();
   const [serverVersion, setServerVersion] = useState<string | null>(null);
-  const [isApiUrlLoaded, setIsApiUrlLoaded] = useState(false);
 
   useEffect(() => {
     /**
@@ -49,7 +51,6 @@ const AboutSettings: React.FC = () => {
      */
     const load = async (): Promise<void> => {
       await loadApiUrl();
-      setIsApiUrlLoaded(true);
       setServerVersion(await storage.getItem(StorageKeys.SERVER_VERSION) as string | undefined ?? null);
       setIsInitialLoading(false);
     };
@@ -59,13 +60,13 @@ const AboutSettings: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageTitle>{t('settings.about.title')}</PageTitle>
+      <SettingsPageHeader icon={SETTINGS_ICONS.about} title={t('settings.about.title')} />
       <SettingsGroup>
         <InfoRow label={t('settings.appVersion')} value={AppInfo.VERSION} />
         {serverVersion && <InfoRow label={t('settings.serverVersion')} value={serverVersion} />}
         <InfoRow label={t('settings.serverUrl')} value={getDisplayUrl()} />
       </SettingsGroup>
-      {getAboutLinkGroups(isApiUrlLoaded ? apiUrl : '').map((group) => (
+      {getAboutLinkGroups(hasCapability).map((group) => (
         <SettingsGroup key={group[0].id}>
           {group.map((link) => (
             <SettingsRow

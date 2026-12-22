@@ -7,7 +7,7 @@ import { sharingFailureMessage, unwrapSharingResult } from '@/utils/SharingError
 
 import { useColors } from '@/hooks/useColorScheme';
 
-import { ModalWrapper } from '@/components/common/ModalWrapper';
+import { TaskSheet, taskSheetRaisedColor } from '@/components/common/TaskSheet';
 import { useWebApi } from '@/context/WebApiContext';
 import NativeVaultManager from '@/specs/NativeVaultManager';
 
@@ -52,7 +52,7 @@ export const SharedFolderInvitationModal: React.FC<ISharedFolderInvitationModalP
       marginTop: 20,
     },
     codeInput: {
-      backgroundColor: colors.modalSurfaceRaised,
+      backgroundColor: taskSheetRaisedColor(colors),
       borderColor: colors.accentBorder,
       borderRadius: 8,
       borderWidth: 1,
@@ -143,16 +143,7 @@ export const SharedFolderInvitationModal: React.FC<ISharedFolderInvitationModalP
   const canAccept = !busy && !(needsFingerprint && code.trim().length === 0);
 
   return (
-    <ModalWrapper
-      isOpen
-      onClose={onClose}
-      isSubmitting={busy}
-      title={sharingText.sharedWithYou(invitation.inviterUsername, folderName)}
-      keyboardAvoiding
-      showCloseButton
-      showHeaderBorder={false}
-      showFooterBorder={false}
-    >
+    <TaskSheet isOpen onClose={onClose} busy={busy} title={sharingText.sharedWithYou(invitation.inviterUsername, folderName)} scrollable testID="folder-invitation-sheet">
       {needsFingerprint ? (
         <>
           <Text style={styles.bodyText}>{sharingText.inviterFingerprintExplanation(invitation.inviterUsername)}</Text>
@@ -161,7 +152,7 @@ export const SharedFolderInvitationModal: React.FC<ISharedFolderInvitationModalP
             value={code}
             onChangeText={setCode}
             placeholder={sharingText.fingerprintPlaceholder}
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.placeholder}
             keyboardType="number-pad"
             autoCorrect={false}
             editable={!busy}
@@ -180,7 +171,7 @@ export const SharedFolderInvitationModal: React.FC<ISharedFolderInvitationModalP
           {busy ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.modalButtonPrimaryText}>{sharingText.accept}</Text>}
         </TouchableOpacity>
       </View>
-    </ModalWrapper>
+    </TaskSheet>
   );
 };
 

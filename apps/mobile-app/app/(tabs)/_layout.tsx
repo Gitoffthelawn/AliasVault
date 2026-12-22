@@ -7,9 +7,10 @@ import { Platform } from 'react-native';
 
 import emitter from '@/utils/EventEmitter';
 
+import { useIsTabBarHidden } from '@/hooks/layout/useBottomBar';
+import { useIsTwoPaneEnabled } from '@/hooks/layout/useTwoPane';
 import { useColors } from '@/hooks/useColorScheme';
 import { useForegroundSync } from '@/hooks/useForegroundSync';
-import { useIsTwoPaneEnabled } from '@/hooks/useTwoPane';
 
 import { useApp } from '@/context/AppContext';
 import { useDb } from '@/context/DbContext';
@@ -20,6 +21,7 @@ import { useDb } from '@/context/DbContext';
  */
 export default function TabLayout() : React.ReactNode {
   const colors = useColors();
+  const isTabBarHidden = useIsTabBarHidden();
   const authContext = useApp();
   const dbContext = useDb();
   const { t } = useTranslation();
@@ -53,6 +55,7 @@ export default function TabLayout() : React.ReactNode {
 
   return (
     <NativeTabs
+      hidden={isTabBarHidden}
       tintColor={colors.tint}
       badgeBackgroundColor={colors.primary}
       backgroundColor={Platform.OS === 'android' ? colors.tabBarBackground : undefined}
@@ -75,7 +78,7 @@ export default function TabLayout() : React.ReactNode {
       })}
     >
       <NativeTabs.Trigger name="items" testID="tab-items">
-        <NativeTabs.Trigger.Icon sf="key.fill" src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="key" />} />
+        <NativeTabs.Trigger.Icon sf="archivebox.fill" src={<NativeTabs.Trigger.VectorIcon family={MaterialIcons} name="archive" />} />
         <NativeTabs.Trigger.Label>{t('navigation.vault')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="emails" testID="tab-emails">

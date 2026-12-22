@@ -1,19 +1,19 @@
 import { scopedKey } from '@aliasvault/client/database/ItemRef';
 import { manifestForItemIn } from '@aliasvault/client/database/ItemRef';
-import { insertIntoSection, nextSectionName } from '@aliasvault/client/items/CustomFieldSections';
+import { insertIntoSection } from '@aliasvault/client/items/CustomFieldSections';
 import { FaviconService } from '@aliasvault/client/items/FaviconService';
 import { cardValueStartsRevealed, formatCardInput, formatCardValue } from '@aliasvault/client/items/fieldRules/CreditCardRules';
-import { fieldErrorMessage, normalizeFieldValue, validateFields, type FieldErrors } from '@aliasvault/client/items/fieldRules/FieldValidation';
+import { fieldErrorMessage, itemNameErrorMessage, normalizeFieldValue, validateItemForm, type FieldErrors } from '@aliasvault/client/items/fieldRules/FieldValidation';
 import { getItemTypeSections } from '@aliasvault/client/items/FieldSections';
 import { fieldTypeLabelKey } from '@aliasvault/client/items/FieldTypeLabel';
-import { usesWebsiteLogo } from '@aliasvault/client/items/ItemLogoView';
+import { usesWebsiteLogo, withFormFieldValues } from '@aliasvault/client/items/ItemLogoView';
 import { prepareItemForDisplay } from '@aliasvault/client/items/ItemPreparation';
 import { getItemTypeInfo, isUnknownItemType } from '@aliasvault/client/items/ItemTypeRegistry';
 import { getRemovedByTypeChange, switchItemTypeFieldValues, type FormFieldValue } from '@aliasvault/client/items/ItemTypeSwitch';
 import { addableLoginIdentifier, DEFAULT_LOGIN_IDENTIFIERS, identifierOfMode, initialLoginIdentifiers, isLoginIdentifierField, loginIdentifierField, switchedLoginIdentifierValues, type LoginIdentifierMode, type LoginIdentifierState } from '@aliasvault/client/items/LoginIdentifierFields';
 import { isNotesFieldShownByDefault } from '@aliasvault/client/items/NotesField';
 import * as RustCore from '@aliasvault/client/rust/RustCore';
-import { FieldCategories, FieldKey, FieldTypes, ItemTypes, isItemType, getFieldValue, getSystemFieldsForItemType, getMenuOptionalFields, getSectionOptionalFields, isFieldHighlighted, isFieldShownByDefault, getSystemField, fieldAppliesToType, itemTypeHasWebsiteUrl, itemTypeSupportsTotp, getFieldLabelKey } from '@aliasvault/models/vault';
+import { FieldCategories, FieldKey, FieldTypes, ItemTypes, isItemType, getFieldValue, getSystemFieldsForItemType, getMenuOptionalFields, getSectionOptionalFields, isFieldHighlighted, isFieldShownByDefault, getSystemField, fieldAppliesToType, itemTypeHasWebsiteUrl, itemTypeSupportsLoginAutofill, itemTypeSupportsTotp, getFieldLabelKey } from '@aliasvault/models/vault';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,7 @@ import Modal from '@/entrypoints/popup/components/Dialogs/Modal';
 import AddFieldButton from '@/entrypoints/popup/components/Forms/AddFieldButton';
 import AddFieldMenu, { type OptionalSection } from '@/entrypoints/popup/components/Forms/AddFieldMenu';
 import CheckboxField from '@/entrypoints/popup/components/Forms/CheckboxField';
+import CustomFieldModal from '@/entrypoints/popup/components/Forms/CustomFieldModal';
 import DateField from '@/entrypoints/popup/components/Forms/DateField';
 import DraggableCustomFieldsList, { isSectionDefinition, type CustomFieldDefinition } from '@/entrypoints/popup/components/Forms/DraggableCustomFieldsList';
 import EmailDomainField, { detectEmailMode, EMPTY_EMAIL_DOMAINS, type EmailDomains } from '@/entrypoints/popup/components/Forms/EmailDomainField';
@@ -72,6 +73,9 @@ import { browser } from '#imports';
 
 // Default item type for new items
 const DEFAULT_ITEM_TYPE: ItemType = ItemTypes.Login;
+
+// Default values for new custom field section
+const NEW_SECTION = { label: '', fieldType: FieldTypes.Section };
 
 /**
  * Whether a new item of the type takes its name from the website the user is on.
@@ -139,19 +143,19 @@ const ItemAddEdit: React.FC = () => {
   const [localLoading, setLocalLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [removedOnSave, setRemovedOnSave] = useState<string[]>([]);
+  const [confirmSaveWithoutLogin, setConfirmSaveWithoutLogin] = useState(false);
   const [item, setItem] = useState<Item | null>(null);
   const storedItemRef = useRef<Item | null>(null);
   const [fieldValues, setFieldValues] = useState<Record<string, string | string[]>>({});
   const [typeSwitchStash, setTypeSwitchStash] = useState<Record<string, FormFieldValue>>({});
   const [customFields, setCustomFields] = useState<CustomFieldDefinition[]>([]);
-  const [addingFieldTo, setAddingFieldTo] = useState<string | null>(null);
-  const [renamingSection, setRenamingSection] = useState<string | null>(null);
+  const [isAddingSection, setIsAddingSection] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [suggestedNames, setSuggestedNames] = useState<string[]>([]);
   const detectedNameRef = useRef('');
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [show2FA, setShow2FA] = useState(false);
   const [showAttachments, setShowAttachments] = useState(false);
   const aliasGeneratedRef = useRef(false);
@@ -964,7 +968,7 @@ const ItemAddEdit: React.FC = () => {
       ...applicableSystemFields.map(field => ({ key: field.FieldKey, fieldType: field.FieldType, value: fieldValues[field.FieldKey] })),
       ...customFields.filter(field => !isSectionDefinition(field)).map(field => ({ key: field.tempId, fieldType: field.fieldType, value: fieldValues[field.tempId] })),
     ];
-    const errors = validateFields(formFields, displayFormat.dateFormat, t);
+    const errors = validateItemForm(item?.Name, formFields, displayFormat.dateFormat, t);
     flushSync(() => setFieldErrors(errors));
     if (Object.keys(errors).length > 0) {
       document.querySelector('[aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -975,29 +979,15 @@ const ItemAddEdit: React.FC = () => {
       setRemovedOnSave(removed);
       return;
     }
-    void saveItem();
-  }, [item, saveItem, applicableSystemFields, customFields, fieldValues, displayFormat, t]);
-
-  /**
-   * Handle delete action.
-   */
-  const handleDelete = useCallback(async () => {
-    if (!item || !isEditMode || !manifestId || !dbContext?.sqliteClient) {
+    // Created from a page's autofill popup: without a login the item fills nothing and autofill leaves it out, so we ask user to confirm whether this was intended.
+    const isCreatedFromPage = !isEditMode && sourceTabIdParam !== null && sourceFrameIdParam !== null;
+    const hasLogin = [FieldKey.LoginUsername, FieldKey.LoginEmail, FieldKey.LoginPassword].some(key => String(fieldValues[key] ?? '').trim() !== '');
+    if (item && isCreatedFromPage && itemTypeSupportsLoginAutofill(item.ItemType) && !hasLogin) {
+      setConfirmSaveWithoutLogin(true);
       return;
     }
-
-    try {
-      await executeVaultMutationAsync(async () => {
-        await dbContext.sqliteClient!.items.trash({ Id: item.Id, ManifestId: manifestId });
-      });
-
-      navigate('/items');
-    } catch (err) {
-      logFailure('Error deleting item', err);
-    } finally {
-      setShowDeleteModal(false);
-    }
-  }, [item, manifestId, isEditMode, dbContext, executeVaultMutationAsync, navigate]);
+    void saveItem();
+  }, [item, saveItem, applicableSystemFields, customFields, fieldValues, displayFormat, t, isEditMode, sourceTabIdParam, sourceFrameIdParam]);
 
   /**
    * Add a custom field at the end of the section with id `sectionId`.
@@ -1018,33 +1008,25 @@ const ItemAddEdit: React.FC = () => {
   }, []);
 
   /**
-   * Add a custom field section named "Custom Fields", or "Custom Fields (1)" and so on when taken, right after the section
-   * `afterSectionId` (at the end without one). Returns its id.
+   * Add a custom field section named `name` at the end and scroll to it.
    */
-  const addSection = useCallback((afterSectionId?: string): string => {
+  const addSection = useCallback((name: string) => {
     const tempId = crypto.randomUUID();
-    setCustomFields(prev => {
-      const section: CustomFieldDefinition = { tempId, label: nextSectionName(t('common.customFields'), prev.filter(isSectionDefinition).map(f => f.label)), fieldType: FieldTypes.Section, isHidden: false, displayOrder: 0 };
-      const afterIndex = afterSectionId === undefined ? -1 : prev.findIndex(f => f.tempId === afterSectionId);
-      return afterIndex === -1 ? [...prev, section] : insertIntoSection(prev, afterIndex, section, isSectionDefinition);
-    });
-    return tempId;
-  }, [t]);
+    setCustomFields(prev => [...prev, { tempId, label: name, fieldType: FieldTypes.Section, isHidden: false, displayOrder: 0 }]);
+    requestAnimationFrame(() => document.querySelector(`[data-section-id="${tempId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }, []);
 
   /**
-   * Add the custom fields (from the "+" menu, like notes and 2FA): a first section, with the add field dialog open so the
-   * user fills it right away and sees where the next field goes.
+   * Add a custom field section (from the "+" menu): the first is named "Custom Fields", a further one is added once the user
+   * names it.
    */
   const handleAddCustomFields = useCallback(() => {
-    setAddingFieldTo(addSection());
-  }, [addSection]);
-
-  /**
-   * Add a section right after another one (from that section's "+" menu), with the rename dialog open on its default name.
-   */
-  const handleAddSectionAfter = useCallback((afterSectionId: string) => {
-    setRenamingSection(addSection(afterSectionId));
-  }, [addSection]);
+    if (customFields.length > 0) {
+      setIsAddingSection(true);
+    } else {
+      addSection(t('common.customFields'));
+    }
+  }, [t, customFields.length, addSection]);
 
   /**
    * Delete custom field handler; the editor deletes a section's fields along with it.
@@ -1223,11 +1205,11 @@ const ItemAddEdit: React.FC = () => {
     });
     sections.push({
       key: 'customFields',
-      isVisible: customFields.length > 0,
+      isVisible: false,
       onAdd: handleAddCustomFields
     });
     return sections;
-  }, [supportsTotp, show2FA, showAttachments, handleAdd2FA, handleAddAttachments, customFields.length, handleAddCustomFields]);
+  }, [supportsTotp, show2FA, showAttachments, handleAdd2FA, handleAddAttachments, handleAddCustomFields]);
 
   /**
    * Handle removing an optional system field (e.g., email for Login type).
@@ -1256,15 +1238,6 @@ const ItemAddEdit: React.FC = () => {
   useEffect(() => {
     const headerButtonsJSX = (
       <div className="flex items-center gap-2">
-        {isEditMode && (
-          <HeaderButton
-            onClick={() => setShowDeleteModal(true)}
-            title={t('items.deleteItem')}
-            iconType={HeaderIconType.DELETE}
-            variant="danger"
-            disabled={isSaving}
-          />
-        )}
         <HeaderButton
           id="save-credential"
           onClick={handleSave}
@@ -1280,7 +1253,7 @@ const ItemAddEdit: React.FC = () => {
     setHeaderButtons(headerButtonsJSX);
 
     return (): void => setHeaderButtons(null);
-  }, [setHeaderButtons, isEditMode, t, handleSave, isSaving]);
+  }, [setHeaderButtons, t, handleSave, isSaving]);
 
   // Set back button title dynamically
   useEffect(() => {
@@ -1430,10 +1403,6 @@ const ItemAddEdit: React.FC = () => {
           </div>
         );
 
-      case FieldTypes.URL:
-      case FieldTypes.Phone:
-      case FieldTypes.Number:
-      case FieldTypes.Text:
       default:
         // Use UsernameField with a regenerate button for login.username
         if (fieldKey === 'login.username') {
@@ -1503,14 +1472,19 @@ const ItemAddEdit: React.FC = () => {
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-4">
+      {/* Hidden submit button, to allow native enter-press to submit the form. */}
+      <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true">{t('items.saveItem')}</button>
+
       {/* Item Type Selector */}
       <ItemTypeSelector
         selectedType={item.ItemType}
         showDropdown={showTypeDropdown}
         onDropdownToggle={setShowTypeDropdown}
         onTypeChange={handleTypeChange}
+        actionsMenuOpen={showAdvancedOptions}
+        onActionsMenuClose={() => setShowAdvancedOptions(false)}
         actions={hasAdvancedOptions(item) ? (
-          <ItemAdvancedOptions isHiddenFromAutofill={item.IsHiddenFromAutofill ?? false} onHiddenFromAutofillChange={(hidden) => setItem({ ...item, IsHiddenFromAutofill: hidden })} />
+          <ItemAdvancedOptions isOpen={showAdvancedOptions} onOpenChange={setShowAdvancedOptions} isHiddenFromAutofill={item.IsHiddenFromAutofill ?? false} onHiddenFromAutofillChange={(hidden) => setItem({ ...item, IsHiddenFromAutofill: hidden })} />
         ) : undefined}
       />
 
@@ -1520,12 +1494,13 @@ const ItemAddEdit: React.FC = () => {
           inputRef={nameInputRef}
           value={item.Name || ''}
           onChange={(name) => setItem({ ...item, Name: name })}
+          error={itemNameErrorMessage(fieldErrors, item.Name)}
           folders={folders}
           selectedFolder={item.FolderId ? { Id: item.FolderId, ManifestId: item.ManifestId } : null}
           onFolderChange={(folder) => setItem({ ...item, FolderId: folder?.Id ?? null, ManifestId: manifestForItemIn(folder, dbContext?.sqliteClient?.getPersonalManifestId()) })}
           logoSlot={
             <ItemLogoPicker
-              item={item}
+              item={withFormFieldValues(item, fieldValues)}
               pendingSelection={logoSelection}
               faviconSource={resolvedFaviconSource}
               websiteSource={websiteSource}
@@ -1661,12 +1636,8 @@ const ItemAddEdit: React.FC = () => {
         onFieldUpdate={handleUpdateCustomField}
         onFieldDelete={handleDeleteCustomField}
         onFieldAdd={handleAddCustomField}
-        addingTo={addingFieldTo}
-        onAddingToChange={setAddingFieldTo}
-        renaming={renamingSection}
-        onSectionAdd={handleAddSectionAfter}
-        onRenamingChange={setRenamingSection}
       />
+      <CustomFieldModal isOpen={isAddingSection} initialValues={NEW_SECTION} isNew onClose={() => setIsAddingSection(false)} onSubmit={addSection} />
 
       {/* 2FA TOTP Section */}
       {show2FA && supportsTotp && (
@@ -1702,20 +1673,6 @@ const ItemAddEdit: React.FC = () => {
         }}
       />
 
-      {/* Delete Confirmation Modal */}
-      {isEditMode && (
-        <Modal
-          isOpen={showDeleteModal}
-          onClose={() => setShowDeleteModal(false)}
-          title={t('items.deleteItem')}
-          message={t('common.deleteItemConfirmDescription')}
-          confirmText={t('common.delete')}
-          cancelText={t('common.cancel')}
-          onConfirm={handleDelete}
-          variant="danger"
-        />
-      )}
-
       {/* Item type change confirmation */}
       <Modal
         isOpen={removedOnSave.length > 0}
@@ -1729,6 +1686,21 @@ const ItemAddEdit: React.FC = () => {
           void saveItem();
         }}
         variant="danger"
+      />
+
+      {/* Saving a login without a username, email or password from a page's autofill popup */}
+      <Modal
+        id="save-without-login"
+        isOpen={confirmSaveWithoutLogin}
+        onClose={() => setConfirmSaveWithoutLogin(false)}
+        title={t('items.saveItem')}
+        message={t('items.addEdit.saveWithoutLoginNotSuggested')}
+        confirmText={t('common.save')}
+        cancelText={t('common.cancel')}
+        onConfirm={() => {
+          setConfirmSaveWithoutLogin(false);
+          void saveItem();
+        }}
       />
     </form>
   );

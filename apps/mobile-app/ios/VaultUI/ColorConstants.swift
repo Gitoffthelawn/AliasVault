@@ -10,8 +10,10 @@ public struct ColorConstants {
     public struct Light {
         public static let text = SwiftUI.Color(hex: "#11181c")
         public static let textMuted = SwiftUI.Color(hex: "#4b5563")
+        public static let placeholder = SwiftUI.Color(hex: "#6b7280")
         public static let background = SwiftUI.Color(hex: "#f3f2f7")
         public static let accentBackground = SwiftUI.Color(hex: "#ffffff")
+        public static let elevatedBackground = SwiftUI.Color(hex: "#ffffff")
         public static let accentBorder = SwiftUI.Color(hex: "#d1d5db")
         public static let selectedRowBackground = SwiftUI.Color(hex: "#fef2e8")
         public static let primary = SwiftUI.Color(hex: "#f49541")
@@ -23,8 +25,8 @@ public struct ColorConstants {
         public static let successBackground = SwiftUI.Color(hex: "#dcfce7")
         public static let warning = SwiftUI.Color(hex: "#d97706")
         public static let warningBackground = SwiftUI.Color(hex: "#fef3c7")
-        public static let info = SwiftUI.Color(hex: "#2563eb")
-        public static let infoBackground = SwiftUI.Color(hex: "#dbeafe")
+        public static let syncUpload = SwiftUI.Color(hex: "#b8702f")
+        public static let syncUploadBackground = SwiftUI.Color(hex: "#fef4ec")
         public static let destructive = SwiftUI.Color(hex: "#ef4444")
         public static let toastSuccessBackground = SwiftUI.Color(hex: "#f0fdf4")
         public static let toastSuccessBorder = SwiftUI.Color(hex: "#86efac")
@@ -38,8 +40,10 @@ public struct ColorConstants {
     public struct Dark {
         public static let text = SwiftUI.Color(hex: "#ecedee")
         public static let textMuted = SwiftUI.Color(hex: "#9ba1a6")
+        public static let placeholder = SwiftUI.Color(hex: "#9ca3af")
         public static let background = SwiftUI.Color(hex: "#000000")
         public static let accentBackground = SwiftUI.Color(hex: "#202020")
+        public static let elevatedBackground = SwiftUI.Color(hex: "#2c2c2e")
         public static let accentBorder = SwiftUI.Color(hex: "#444444")
         public static let selectedRowBackground = SwiftUI.Color(hex: "#392e24")
         public static let primary = SwiftUI.Color(hex: "#f49541")
@@ -51,8 +55,8 @@ public struct ColorConstants {
         public static let successBackground = SwiftUI.Color(hex: "#1a3d2b")
         public static let warning = SwiftUI.Color(hex: "#f59e0b")
         public static let warningBackground = SwiftUI.Color(hex: "#352d1e")
-        public static let info = SwiftUI.Color(hex: "#3b82f6")
-        public static let infoBackground = SwiftUI.Color(hex: "#1e3a5f")
+        public static let syncUpload = SwiftUI.Color(hex: "#f6a752")
+        public static let syncUploadBackground = SwiftUI.Color(hex: "#413021")
         public static let destructive = SwiftUI.Color(hex: "#ef4444")
         public static let toastSuccessBackground = SwiftUI.Color(hex: "#14532d")
         public static let toastSuccessBorder = SwiftUI.Color(hex: "#16a34a")
@@ -73,8 +77,10 @@ public struct ColorConstants {
     public protocol Colors {
         static var text: Color { get }
         static var textMuted: Color { get }
+        static var placeholder: Color { get }
         static var background: Color { get }
         static var accentBackground: Color { get }
+        static var elevatedBackground: Color { get }
         static var accentBorder: Color { get }
         static var selectedRowBackground: Color { get }
         static var primary: Color { get }
@@ -86,8 +92,8 @@ public struct ColorConstants {
         static var successBackground: Color { get }
         static var warning: Color { get }
         static var warningBackground: Color { get }
-        static var info: Color { get }
-        static var infoBackground: Color { get }
+        static var syncUpload: Color { get }
+        static var syncUploadBackground: Color { get }
         static var destructive: Color { get }
         static var toastSuccessBackground: Color { get }
         static var toastSuccessBorder: Color { get }

@@ -3,12 +3,13 @@ import { useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform } from 'react-native';
 
+import type { PrimaryRoute } from '@/hooks/layout/usePaneStack';
+import { useIsTwoPaneEnabled, useIsTwoPaneWindow, type ScreenParams } from '@/hooks/layout/useTwoPane';
 import { useColors } from '@/hooks/useColorScheme';
-import type { PrimaryRoute } from '@/hooks/usePaneStack';
-import { useIsTwoPaneEnabled, useIsTwoPaneWindow, type ScreenParams } from '@/hooks/useTwoPane';
 
 import FolderViewScreen from '@/app/(tabs)/items/folder/[manifestId]/[id]';
 import { ItemsScreen } from '@/app/(tabs)/items/index';
+import { taskSheetScreenOptions } from '@/components/common/TaskSheet';
 import { FolderRouteTitle } from '@/components/folders/FolderRouteTitle';
 import { ServerSyncIndicator } from '@/components/ServerSyncIndicator';
 import { defaultHeaderOptions } from '@/components/themed/ThemedHeader';
@@ -77,18 +78,6 @@ export default function ItemsLayout(): React.ReactNode {
               title: t('items.addItem'),
               presentation: Platform.OS === 'ios' ? 'modal' : 'card',
               ...defaultHeaderOptions,
-            }}
-          />
-          <Stack.Screen
-            name="add-type"
-            options={{
-              presentation: 'formSheet',
-              sheetAllowedDetents: 'fitToContents',
-              // iOS shows its native grabber; Android has none, so the screen draws a Material drag handle and the sheet gets the Material corner radius.
-              sheetGrabberVisible: true,
-              sheetCornerRadius: Platform.OS === 'android' ? 28 : undefined,
-              headerShown: false,
-              contentStyle: { backgroundColor: colors.modalSurface },
             }}
           />
           <Stack.Screen
@@ -175,6 +164,8 @@ export default function ItemsLayout(): React.ReactNode {
               ...defaultHeaderOptions,
             }}
           />
+          {/* The one route of every <TaskSheet> opened from an items screen. */}
+          <Stack.Screen name="task-sheet" options={taskSheetScreenOptions(colors)} />
           <Stack.Screen
             name="email/[id]"
             options={{

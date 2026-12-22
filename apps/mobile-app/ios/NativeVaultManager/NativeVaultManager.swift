@@ -231,7 +231,7 @@ public class NativeVaultManager: NSObject {
         }
     }
 
-    /// Clear the vault for a forced logout, keeping only the username for the login prefill.
+    /// Clear the vault on logout, keeping only the username for the login prefill.
     @objc
     func clearSession() {
         do {
@@ -242,17 +242,6 @@ public class NativeVaultManager: NSObject {
 
         // Reset password unlock failed attempts counter on logout
         UserDefaults.standard.removeObject(forKey: "password_unlock_failed_attempts")
-    }
-
-    /// Clear all vault data including from persisted storage.
-    /// This is used for user-initiated logout.
-    @objc
-    func clearVault() {
-        do {
-            try vaultStore.clearVault()
-        } catch {
-            print("Failed to clear vault: \(error)")
-        }
     }
 
     @objc
@@ -566,6 +555,14 @@ public class NativeVaultManager: NSObject {
     }
 
     // MARK: - Credential exchange (FIDO CXF)
+
+    @objc
+    func credentialExchangeIsAvailable() -> Bool {
+        if #available(iOS 26.0, *) {
+            return true
+        }
+        return false
+    }
 
     @objc
     func credentialExchangeHasPendingImport(_ resolve: @escaping RCTPromiseResolveBlock,

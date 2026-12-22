@@ -1,6 +1,6 @@
 import { checkboxValue, isCheckboxChecked } from '@aliasvault/client/items/fieldRules/CheckboxRules';
 import { cardValueStartsRevealed, formatCardInput, formatCardValue } from '@aliasvault/client/items/fieldRules/CreditCardRules';
-import { fieldErrorMessage, validateFields, type FieldErrors } from '@aliasvault/client/items/fieldRules/FieldValidation';
+import { fieldErrorMessage, itemNameErrorMessage, validateItemForm, type FieldErrors } from '@aliasvault/client/items/fieldRules/FieldValidation';
 import { getItemTypeSections, type ItemTypeSection } from '@aliasvault/client/items/FieldSections';
 import { prepareItemForDisplay } from '@aliasvault/client/items/ItemPreparation';
 import { isUnknownItemType } from '@aliasvault/client/items/ItemTypeRegistry';
@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import AttachmentUploader from '@/components/attachments/AttachmentUploader';
+import CustomFieldModal from '@/components/forms/CustomFieldModal';
 import DraggableCustomFieldsList from '@/components/forms/DraggableCustomFieldsList';
 import EditCheckboxFormRow from '@/components/forms/EditCheckboxFormRow';
 import EditDateFormRow from '@/components/forms/EditDateFormRow';
@@ -88,10 +89,10 @@ const Section: React.FC<{ title?: React.ReactNode; children: React.ReactNode; cl
 const showsNotesByDefault = (edit: ItemEdit): boolean => isNotesFieldShownByDefault(edit.ItemType, getCustomFields(edit).length > 0, edit.Attachments.some(a => !a.IsDeleted));
 
 /**
- * The passkey key icon.
+ * The passkey icon.
  */
 const PasskeyIcon: React.FC<{ className: string }> = ({ className }) => (
-  <Icon name="key" className={className} />
+  <Icon name="user-key-lucide" className={className} />
 );
 
 /**
@@ -121,9 +122,9 @@ const ItemAddEditForm: React.FC = () => {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [passkeyMarkedForDeletion, setPasskeyMarkedForDeletion] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [show2FA, setShow2FA] = useState(false);
-  const [addingFieldTo, setAddingFieldTo] = useState<string | null>(null);
-  const [renamingSection, setRenamingSection] = useState<string | null>(null);
+  const [isAddingSection, setIsAddingSection] = useState(false);
   const [showAttachments, setShowAttachments] = useState(false);
   const [manuallyAddedFields, setManuallyAddedFields] = useState<Set<string>>(new Set());
   const [initiallyVisibleFields, setInitiallyVisibleFields] = useState<Set<string>>(new Set());
@@ -132,7 +133,6 @@ const ItemAddEditForm: React.FC = () => {
   const [loginIdentifiers, setLoginIdentifiers] = useState<LoginIdentifierState>(DEFAULT_LOGIN_IDENTIFIERS);
   const [emailFieldKey, setEmailFieldKey] = useState(0);
   const [breadcrumbItems, setBreadcrumbItems] = useState<BreadcrumbItem[]>([]);
-  const [nameError, setNameError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const originalTotpCodeIds = useRef<string[]>([]);
@@ -236,7 +236,7 @@ const ItemAddEditForm: React.FC = () => {
       setNotesShownByDefault(false);
       setLoginIdentifiers(DEFAULT_LOGIN_IDENTIFIERS);
       setPasskeyMarkedForDeletion(false);
-      setNameError('');
+      setFieldErrors({});
       const allFolders = client.folders.getAll();
       setEmailDomains(await vaultStore.getVaultMetadata() ?? EMPTY_EMAIL_DOMAINS);
       setIdentityEmails(client.items.getMostUsedIdentityEmails(2));
@@ -479,12 +479,7 @@ const ItemAddEditForm: React.FC = () => {
     if (isSaving) {
       return;
     }
-    if (edit.ServiceName.trim().length === 0) {
-      setNameError(t('validation.required'));
-      return;
-    }
-    setNameError('');
-    const errors = validateFields(edit.Fields.map(f => ({ key: f.FieldKey, fieldType: f.FieldType, value: f.Value })), displayFormat.dateFormat, t);
+    const errors = validateItemForm(edit.ServiceName, edit.Fields.map(f => ({ key: f.FieldKey, fieldType: f.FieldType, value: f.Value })), displayFormat.dateFormat, t);
     flushSync(() => setFieldErrors(errors));
     if (Object.keys(errors).length > 0) {
       document.querySelector('[aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -524,24 +519,18 @@ const ItemAddEditForm: React.FC = () => {
 
   const customFields = getCustomFields(edit);
   const passkey = editMode ? edit.Passkeys[0] : undefined;
+  const nameError = itemNameErrorMessage(fieldErrors, edit.ServiceName);
 
   /**
-   * Add the custom fields (from the "+" menu, like notes and 2FA): a first section, with the add field dialog open so the
-   * user fills it right away and sees where the next field goes.
+   * Add a custom field section at the end (from the "+" menu): the first is named "Custom Fields", a further one is added once
+   * the user names it.
    */
-  const addCustomFields = (): void => {
-    const sectionKey = crypto.randomUUID();
-    update(current => addCustomFieldSection(current, t('common.customFields'), sectionKey));
-    setAddingFieldTo(sectionKey);
-  };
-
-  /**
-   * Add a section right after another one (from that section's "+" menu), with the rename dialog open on its default name.
-   */
-  const addSectionAfter = (afterSectionKey: string): void => {
-    const sectionKey = crypto.randomUUID();
-    update(current => addCustomFieldSection(current, t('common.customFields'), sectionKey, afterSectionKey));
-    setRenamingSection(sectionKey);
+  const addCustomFieldsSection = (): void => {
+    if (customFields.length > 0) {
+      setIsAddingSection(true);
+    } else {
+      update(current => addCustomFieldSection(current, t('common.customFields')));
+    }
   };
 
   const addFieldMenu = (
@@ -551,11 +540,10 @@ const ItemAddEditForm: React.FC = () => {
       show2FA={show2FA}
       showAttachments={showAttachments}
       supportsTotp={supportsTotp}
-      hasCustomFields={customFields.length > 0}
       onAddSystemField={addOptionalField}
       onAdd2FA={add2FASection}
       onAddAttachments={addAttachmentsSection}
-      onAddCustomFields={addCustomFields}
+      onAddCustomFields={addCustomFieldsSection}
     />
   );
 
@@ -765,19 +753,19 @@ const ItemAddEditForm: React.FC = () => {
         titleSuffix={!loading && (
           <ItemTypeSelector selectedType={edit.ItemType} onSelectedTypeChange={(type) => {
             void handleItemTypeChange(edit, type).then(setEdit);
-          }} showDropdown={showTypeDropdown} onShowDropdownChange={setShowTypeDropdown} actions={hasAdvancedOptions(edit) ? (
-            <ItemAdvancedOptions isHiddenFromAutofill={edit.IsHiddenFromAutofill} onHiddenFromAutofillChange={hidden => update(current => ({ ...current, IsHiddenFromAutofill: hidden }))} />
+          }} showDropdown={showTypeDropdown} onShowDropdownChange={setShowTypeDropdown} actionsMenuOpen={showAdvancedOptions} onActionsMenuClose={() => setShowAdvancedOptions(false)} actions={hasAdvancedOptions(edit) ? (
+            <ItemAdvancedOptions isOpen={showAdvancedOptions} onOpenChange={setShowAdvancedOptions} isHiddenFromAutofill={edit.IsHiddenFromAutofill} onHiddenFromAutofillChange={hidden => update(current => ({ ...current, IsHiddenFromAutofill: hidden }))} />
           ) : undefined} />
         )}
         customActions={(
           <>
-            <Button color="success" display="flex" onClick={() => void save()}>
-              <Icon name="check" className="w-[18px] h-[18px]" />
-              <span className="sr-only md:not-sr-only">{t('items.saveItem')}</span>
-            </Button>
             <Button color="outline" display="flex" onClick={cancel}>
               <Icon name="x" className="w-[18px] h-[18px]" />
               <span className="sr-only md:not-sr-only">{t('common.cancel')}</span>
+            </Button>
+            <Button color="success" display="flex" onClick={() => void save()}>
+              <Icon name="check" className="w-[18px] h-[18px]" />
+              <span className="sr-only md:not-sr-only">{t('items.saveItem')}</span>
             </Button>
           </>
         )}
@@ -794,7 +782,7 @@ const ItemAddEditForm: React.FC = () => {
                 <Card variant="section">
                   <div className="grid gap-4">
                     <div className="col-span-6 sm:col-span-3">
-                      <FormLabel htmlFor="service-name">{t('items.itemName')}</FormLabel>
+                      <FormLabel htmlFor="service-name">{t('items.itemName')} <span className="text-red-500">*</span></FormLabel>
                       <div className="flex items-start gap-4">
                         <ItemLogoPicker
                           item={logoPreviewItem}
@@ -806,11 +794,8 @@ const ItemAddEditForm: React.FC = () => {
                           onFetchFromWebsite={() => void fetchLogoFromWebsite()}
                         />
                         <div className="flex-1 min-w-0">
-                          <FormInput id="service-name" value={edit.ServiceName} onValueChange={(next) => {
-                            setNameError('');
-                            update(current => ({ ...current, ServiceName: next }));
-                          }} />
-                          {nameError.length > 0 && <div className="validation-message text-red-600 dark:text-red-400 text-sm mt-1">{nameError}</div>}
+                          <FormInput id="service-name" value={edit.ServiceName} aria-required aria-invalid={Boolean(nameError)} onValueChange={next => update(current => ({ ...current, ServiceName: next }))} />
+                          {nameError && <div className="validation-message text-red-600 dark:text-red-400 text-sm mt-1">{nameError}</div>}
                           <FolderSelector selectedFolder={edit.FolderId ? { Id: edit.FolderId, ManifestId: edit.ManifestId } : null} onSelectedFolderChange={folder => update(current => setFolder(current, folder, dbContext.sqliteClient?.getPersonalManifestId() ?? null))} />
                         </div>
                       </div>
@@ -884,29 +869,25 @@ const ItemAddEditForm: React.FC = () => {
                       onFieldUpdate={(fieldKey, label, fieldType) => update(current => updateCustomField(current, fieldKey, label, fieldType))}
                       onDelete={fieldKey => update(current => removeCustomField(current, fieldKey))}
                       onAddToSection={(sectionKey, label, fieldType) => update(current => addCustomField(current, label, fieldType, sectionKey))}
-                      addingTo={addingFieldTo}
-                      onAddingToChange={setAddingFieldTo}
-                      renaming={renamingSection}
-                      onRenamingChange={setRenamingSection}
-                      onSectionAdd={addSectionAfter}
                     />
                   </div>
                 )}
 
                 <div className="col-span-1 md:col-span-1 lg:col-span-2 mb-4">{addFieldMenu}</div>
+                <CustomFieldModal isOpen={isAddingSection} initialFieldType={FieldTypes.Section} onClose={() => setIsAddingSection(false)} onSubmit={name => update(current => addCustomFieldSection(current, name))} />
               </div>
             </div>
             <button type="submit" className="hidden">{t('items.saveItem')}</button>
           </form>
 
           <StickyActionBar>
-            <Button color="success" display="flex" onClick={() => void save()}>
-              <Icon name="check" className="w-[18px] h-[18px]" />
-              <span>{t('items.saveItem')}</span>
-            </Button>
             <Button color="outline" display="flex" onClick={cancel}>
               <Icon name="x" className="w-[18px] h-[18px]" />
               <span>{t('common.cancel')}</span>
+            </Button>
+            <Button color="success" display="flex" onClick={() => void save()}>
+              <Icon name="check" className="w-[18px] h-[18px]" />
+              <span>{t('items.saveItem')}</span>
             </Button>
           </StickyActionBar>
         </PageContent>

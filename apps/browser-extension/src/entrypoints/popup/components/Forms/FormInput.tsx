@@ -19,7 +19,7 @@ type FormInputButton = {
  */
 type FormInputProps = {
   id: string;
-  label: string;
+  label: React.ReactNode;
   value: string;
   onChange: (value: string) => void;
   type?: 'text' | 'password';
@@ -28,6 +28,7 @@ type FormInputProps = {
   autoComplete?: string;
   multiline?: boolean;
   rows?: number;
+  maxLength?: number;
   error?: string;
   buttons?: FormInputButton[];
   showPassword?: boolean;
@@ -48,6 +49,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(({
   autoComplete,
   multiline = false,
   rows = 1,
+  maxLength,
   error,
   buttons = [],
   showPassword: controlledShowPassword,
@@ -78,7 +80,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(({
 
   const inputClasses = `mt-1 block text-sm w-full rounded-md ${
     error ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'
-  } text-gray-900 sm:text-sm rounded-lg shadow-sm border focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:placeholder-gray-400 py-2 px-3`;
+  } text-gray-900 sm:text-sm rounded-lg shadow-sm border focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white py-2 px-3`;
 
   // Add password visibility button if type is password
   const allButtons: FormInputButton[] = type === 'password'
@@ -105,6 +107,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(({
             value={value}
             onChange={(e) => onChange(e.target.value)}
             rows={rows}
+            maxLength={maxLength}
             placeholder={placeholder}
             className={inputClasses}
           />
@@ -115,6 +118,7 @@ export const FormInput = forwardRef<HTMLInputElement, FormInputProps>(({
             id={id}
             value={value}
             onChange={(e) => onChange(e.target.value)}
+            maxLength={maxLength}
             placeholder={placeholder}
             autoComplete={autoComplete}
             className={inputClasses}

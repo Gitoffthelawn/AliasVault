@@ -9,13 +9,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppUnlockUtility } from '@/utils/AppUnlockUtility';
 import emitter from '@/utils/EventEmitter';
 
+import { usePaneRouter } from '@/hooks/layout/usePaneRouter';
+import { useScrollSelectedIntoScrollView } from '@/hooks/layout/useScrollSelectedIntoView';
 import { useColors } from '@/hooks/useColorScheme';
 import { useDeveloperToolsUnlock } from '@/hooks/useDeveloperToolsUnlock';
 import { useLogout } from '@/hooks/useLogout';
 import { useMinDurationLoading } from '@/hooks/useMinDurationLoading';
 import { useNavigationDebounce } from '@/hooks/useNavigationDebounce';
-import { usePaneRouter } from '@/hooks/usePaneRouter';
-import { useScrollSelectedIntoScrollView } from '@/hooks/useScrollSelectedIntoView';
 import { useTranslation } from '@/hooks/useTranslation';
 
 import { ThemedContainer } from '@/components/themed/ThemedContainer';
@@ -332,13 +332,6 @@ export function SettingsScreen() : React.ReactNode {
           <SettingsRow testID="security-settings-link" icon={SETTINGS_ICONS.security} label={t('settings.accountSecurity')} {...rowProps('/(tabs)/settings/security')} onPress={() => router.openDetail('/(tabs)/settings/security')} />
         </View>
 
-        <ThemedText style={styles.groupTitle}>{t('settings.groups.generators')}</ThemedText>
-        <View style={styles.groupSection}>
-          <SettingsRow icon={SETTINGS_ICONS.passwordGenerator} label={t('settings.passwordGenerator')} {...rowProps('/(tabs)/settings/password-generator')} onPress={handlePasswordGeneratorPress} />
-          <View style={styles.separator} />
-          <SettingsRow icon={SETTINGS_ICONS.identityGenerator} label={t('settings.identityGenerator')} {...rowProps('/(tabs)/settings/identity-generator')} onPress={handleIdentityGeneratorPress} />
-        </View>
-
         <ThemedText style={styles.groupTitle}>{t('navigation.vault')}</ThemedText>
         <View style={styles.groupSection}>
           {isSharingEnabled && (
@@ -348,6 +341,13 @@ export function SettingsScreen() : React.ReactNode {
             </>
           )}
           <SettingsRow icon={SETTINGS_ICONS.importExport} label={t('settings.importExport')} {...rowProps('/(tabs)/settings/import-export')} onPress={() => router.openDetail('/(tabs)/settings/import-export')} />
+        </View>
+
+        <ThemedText style={styles.groupTitle}>{t('settings.groups.generators')}</ThemedText>
+        <View style={styles.groupSection}>
+          <SettingsRow icon={SETTINGS_ICONS.passwordGenerator} label={t('settings.passwordGenerator')} {...rowProps('/(tabs)/settings/password-generator')} onPress={handlePasswordGeneratorPress} />
+          <View style={styles.separator} />
+          <SettingsRow icon={SETTINGS_ICONS.identityGenerator} label={t('settings.identityGenerator')} {...rowProps('/(tabs)/settings/identity-generator')} onPress={handleIdentityGeneratorPress} />
         </View>
 
         <ThemedText style={styles.groupTitle}>{t('settings.groups.general')}</ThemedText>

@@ -17,6 +17,7 @@ import net.aliasvault.app.vaultstore.models.TotpCode
 import net.aliasvault.app.vaultstore.models.VaultDataBucketCategory
 import net.aliasvault.app.vaultstore.models.VaultMutationScope
 import net.aliasvault.app.vaultstore.storageprovider.StorageProvider
+import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.aliasvault_core.ItemUsageAction
 import uniffi.aliasvault_core.VaultException
@@ -69,6 +70,10 @@ class VaultStore(
 
         /** How long a sync hold stays valid without being released, so a crashed holder is forgotten. */
         private const val VAULT_SYNC_HOLD_TTL_MS = 2 * 60 * 1000L
+
+        /** The identifier and name a credential exchange export names AliasVault with. */
+        private const val CREDENTIAL_EXCHANGE_EXPORTER_RP_ID = "net.aliasvault.app"
+        private const val CREDENTIAL_EXCHANGE_EXPORTER_DISPLAY_NAME = "AliasVault"
 
         /**
          * Get the instance of the vault store.
@@ -472,11 +477,26 @@ class VaultStore(
     }
 
     /**
-     * Get all items from the vault. Archived and trashed items are excluded, so this is safe to use
-     * as the autofill candidate list.
+     * Get all items from the vault in autofill order: the ones the user used last first, then personal before shared, then newest
+     * first. Archived and trashed items are excluded.
      */
     fun getAllItems(): List<Item> {
-        return database.connection().getAllActiveItems().mapNotNull(::toItem)
+        return database.connection().getAllActiveItems(metadata.getOrCreateDeviceId(), database.getPersonalManifestId()).mapNotNull(::toItem)
+    }
+
+    /**
+     * The personal manifest of the open vault as the Rust core's `ExportResult` JSON (CXF document and counts).
+     * Other platform implementations: VaultStore+CredentialExchange.swift (iOS).
+     */
+    fun exportCredentialExchange(): String {
+        val manifestId = checkNotNull(database.getPersonalManifestId()) { "The personal manifest is not known yet" }
+        val username = getUsername()?.takeIf { it.isNotBlank() } ?: CREDENTIAL_EXCHANGE_EXPORTER_DISPLAY_NAME
+        val options = JSONObject()
+            .put("exporterRpId", CREDENTIAL_EXCHANGE_EXPORTER_RP_ID)
+            .put("exporterDisplayName", CREDENTIAL_EXCHANGE_EXPORTER_DISPLAY_NAME)
+            .put("accountUsername", username)
+            .put("manifestIds", JSONArray().put(manifestId))
+        return database.connection().credentialExchangeExport(options.toString())
     }
 
     /**
@@ -944,7 +964,7 @@ class VaultStore(
     }
 
     /**
-     * Clear the vault for a forced logout (e.g. 401, token revocation), keeping only the username for the login prefill.
+     * Clear the vault on logout, keeping only the username for the login prefill.
      */
     fun clearSession() {
         val username = getUsername()
@@ -954,8 +974,6 @@ class VaultStore(
 
     /**
      * Clear all vault data including from persisted storage.
-     * This is used for user-initiated logout where they explicitly
-     * choose to clear all local data.
      */
     fun clearVault() {
         cache.clearVault()

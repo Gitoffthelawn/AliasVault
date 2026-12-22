@@ -8,6 +8,10 @@
 namespace AliasVault.Api.Controllers.V2;
 
 using AliasServerDb;
+using AliasServerDb.Abstracts;
+using AliasServerDb.Extensions;
+using AliasServerDb.Factories;
+using AliasServerDb.Models;
 using AliasVault.Api.Controllers.Abstracts;
 using AliasVault.Api.Filters;
 using AliasVault.Api.Helpers;
@@ -1125,23 +1129,13 @@ public class GroupsController(IAliasServerDbContextFactory dbContextFactory, Use
     }
 
     /// <summary>
-    /// Take a transaction-scoped lock on a group's set of manifests.
-    /// </summary>
-    /// <param name="context">Database context, inside an open transaction.</param>
-    /// <param name="groupId">The group.</param>
-    private static async Task LockGroupManifestsAsync(AliasServerDbContext context, Guid groupId)
-    {
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"group-manifests:" + groupId}, 0))");
-    }
-
-    /// <summary>
     /// Take a transaction-scoped lock on a group's roster.
     /// </summary>
     /// <param name="context">Database context, inside an open transaction.</param>
     /// <param name="groupId">The group.</param>
     private static async Task LockGroupMembersAsync(AliasServerDbContext context, Guid groupId)
     {
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"group-members:" + groupId}, 0))");
+        await context.Database.AdvisoryLockAsync($"group-members:{groupId}");
     }
 
     /// <summary>
@@ -1151,7 +1145,7 @@ public class GroupsController(IAliasServerDbContextFactory dbContextFactory, Use
     /// <param name="manifestId">The shared manifest.</param>
     private static async Task LockManifestGrantsAsync(AliasServerDbContext context, Guid manifestId)
     {
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"manifest-grants:" + manifestId}, 0))");
+        await context.Database.AdvisoryLockAsync($"manifest-grants:{manifestId}");
     }
 
     /// <summary>

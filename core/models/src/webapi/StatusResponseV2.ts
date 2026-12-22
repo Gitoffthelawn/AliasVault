@@ -29,16 +29,23 @@ export type EmailDomains = {
 }
 
 /**
+ * Response of GET /v2/Status/public: the server settings a logged out client needs for its login page.
+ */
+export type PublicStatusResponse = {
+  publicRegistrationEnabled: boolean;
+}
+
+/**
  * Status response type (v2).
  */
 export type StatusResponseV2 = {
   clientVersionSupported: boolean;
   serverVersion: string;
-  manifestRevisions: ManifestRevision[];
-  personalManifestId: string | null;
   srpSalt: string;
-  capabilities?: Record<string, string>;
+  personalManifestId: string | null;
+  manifestRevisions: ManifestRevision[];
   bucketRevisions?: BucketRevision[];
+  manifestInvitationsRevision?: string;
+  capabilities?: Record<string, string>;
   emailDomains?: EmailDomains;
-  pendingSharingInvitations?: number;
 }

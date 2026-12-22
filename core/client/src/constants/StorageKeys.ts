@@ -32,8 +32,8 @@ export const StorageKeys = {
   SERVER_VERSION: 'local:serverVersion',
   /** The capabilities that are enabled for this account passed from the server. */
   CAPABILITIES: 'local:capabilities',
-  /** The number of open invitations to shared folders addressed to this account, from the last status call. */
-  PENDING_SHARING_INVITATIONS: 'local:pendingSharingInvitations',
+  /** The revision of the open invitations to shared folders this account received, from the last status call. */
+  MANIFEST_INVITATIONS_REVISION: 'local:manifestInvitationsRevision',
 
   /*
    * -- Vault data (local cache) --
@@ -78,8 +78,8 @@ export const StorageKeys = {
   SERVER_MANIFEST_REVISIONS: 'local:serverManifestRevisions',
   /** The client's last known revision per data bucket. */
   VAULT_BUCKET_REVISIONS: 'local:vaultBucketRevisions',
-  /** The personal manifest's blob-hashing salt, cached from the last pull. */
-  VAULT_MANIFEST_SALT: 'local:vaultManifestSalt',
+  /** The personal manifest's blob reference key, cached encrypted from the last pull. The stored name stays `vaultManifestSalt`, because released clients use it. */
+  VAULT_BLOB_REF_KEY: 'local:vaultManifestSalt',
 
   /**
    * The server-side id of the user's personal manifest, learned from GET /v2/Vault. Fallback source for
@@ -122,7 +122,7 @@ export const AUTH_STORAGE_KEYS: readonly StorageKey[] = [
   StorageKeys.REFRESH_TOKEN,
   StorageKeys.LAST_SYNC_ERROR,
   StorageKeys.CAPABILITIES,
-  StorageKeys.PENDING_SHARING_INVITATIONS,
+  StorageKeys.MANIFEST_INVITATIONS_REVISION,
 ];
 
 /** Keys that must not survive a vault lock: the Account Key. Hosts add anything they derive from decrypted data. */
@@ -141,7 +141,7 @@ export const vaultDataStorageKeys = (): StorageKey[] => [
   StorageKeys.HIDDEN_PRIVATE_EMAIL_DOMAINS,
   StorageKeys.SERVER_MANIFEST_REVISIONS,
   StorageKeys.VAULT_BUCKET_REVISIONS,
-  StorageKeys.VAULT_MANIFEST_SALT,
+  StorageKeys.VAULT_BLOB_REF_KEY,
   StorageKeys.VAULT_PERSONAL_MANIFEST_ID,
   StorageKeys.SHARED_MANIFESTS,
   StorageKeys.VAULT_CONTENT_FINGERPRINTS,

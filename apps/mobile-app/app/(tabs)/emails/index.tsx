@@ -1,5 +1,6 @@
 import { decryptEmailList } from '@aliasvault/client/email/EmailDecryption';
 import { deleteEmails } from '@aliasvault/client/email/EmailDeletion';
+import { hasPrivateEmailAddress } from '@aliasvault/client/email/PrivateEmailAddresses';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useNavigation, type Href } from 'expo-router';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
@@ -12,13 +13,13 @@ import emitter from '@/utils/EventEmitter';
 import { HapticsUtility } from '@/utils/HapticsUtility';
 import { isServerUnreachable } from '@/utils/ServerReachability';
 
+import { useLayoutChangeCache } from '@/hooks/layout/useLayoutChangeCache';
+import { useRailSideBleed } from '@/hooks/layout/useRailSideFlush';
+import { useScrollSelectedIntoFlatList } from '@/hooks/layout/useScrollSelectedIntoView';
+import { isPathSelected } from '@/hooks/layout/useTwoPane';
 import { useColors } from '@/hooks/useColorScheme';
-import { useLayoutChangeCache } from '@/hooks/useLayoutChangeCache';
 import { useListSelection } from '@/hooks/useListSelection';
 import { useMinDurationLoading } from '@/hooks/useMinDurationLoading';
-import { useRailSideBleed } from '@/hooks/useRailSideFlush';
-import { useScrollSelectedIntoFlatList } from '@/hooks/useScrollSelectedIntoView';
-import { isPathSelected } from '@/hooks/useTwoPane';
 import { useVaultSync } from '@/hooks/useVaultSync';
 
 import { ListMenu } from '@/components/common/ListMenu';
@@ -72,18 +73,20 @@ export function EmailsScreen() : React.ReactNode {
   const { scroll: headerScroll, onScroll: onHeaderScroll } = useCollapsibleHeaderScroll();
   const flatListRef = useRef<FlatList<MailboxEmail>>(null);
   const [error, setError] = useState<string | null>(null);
-  const { cached, save: saveLoaded } = useLayoutChangeCache<{ emails: MailboxEmail[]; currentPage: number; totalRecords: number }>('emails');
+  const { cached, save: saveLoaded } = useLayoutChangeCache<{ emails: MailboxEmail[]; currentPage: number; totalRecords: number; hasPrivateAddress: boolean }>('emails');
   const [emails, setEmails] = useState<MailboxEmail[]>(cached?.emails ?? []);
   const [isLoading, setIsLoading] = useMinDurationLoading(cached === undefined, 200);
   const [isRefreshing, setIsRefreshing] = useMinDurationLoading(false, 200);
   const [currentPage, setCurrentPage] = useState<number>(cached?.currentPage ?? 1);
   const [totalRecords, setTotalRecords] = useState<number>(cached?.totalRecords ?? 0);
+  // Whether the vault has a private email address; without one the empty state says how to get one.
+  const [hasPrivateAddress, setHasPrivateAddress] = useState<boolean>(cached?.hasPrivateAddress ?? true);
 
   useEffect(() => {
     if (!isLoading) {
-      saveLoaded({ emails, currentPage, totalRecords });
+      saveLoaded({ emails, currentPage, totalRecords, hasPrivateAddress });
     }
-  }, [isLoading, emails, currentPage, totalRecords, saveLoaded]);
+  }, [isLoading, emails, currentPage, totalRecords, hasPrivateAddress, saveLoaded]);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const insets = useSafeAreaInsets();
   const headerHeight = useCollapsibleHeaderHeight();
@@ -92,6 +95,7 @@ export function EmailsScreen() : React.ReactNode {
   const [showListMenu, setShowListMenu] = useState(false);
   const selection = useListSelection(emails, emailIdOf, emailKey);
   const { exit: exitSelection, toggle: toggleSelected, enter: enterSelection } = selection;
+  const canStartSelection = emails.length > 0 && !selection.isActive;
 
   const PAGE_SIZE = 50;
 
@@ -112,9 +116,20 @@ export function EmailsScreen() : React.ReactNode {
         return;
       }
 
+      // Without the stored email domains the mailbox is asked for anyway.
+      const [routableAddresses, metadata] = await Promise.all([dbContext.sqliteClient.items.getRoutableEmailAddresses(), dbContext.sqliteClient.getVaultMetadata().catch(() => null)]);
+      const hasAddress = metadata === null || hasPrivateEmailAddress(routableAddresses, [...metadata.privateEmailDomains, ...(metadata.hiddenPrivateEmailDomains ?? [])]);
+      setHasPrivateAddress(hasAddress);
+      if (!hasAddress) {
+        setEmails([]);
+        setTotalRecords(0);
+        setIsLoading(false);
+        return;
+      }
+
       try {
         // The server resolves the mailbox from the caller's active alias claims.
-        const data = await webApi.get<InboxResponse>(`EmailBox?page=1&pageSize=${PAGE_SIZE}`);
+        const data = await webApi.get<InboxResponse>(`emailbox?page=1&pageSize=${PAGE_SIZE}`);
 
         // Decrypt emails locally using private key associated with the email address
         const encryptionKeys = await dbContext.sqliteClient.encryptionKeys.getAll();
@@ -169,7 +184,7 @@ export function EmailsScreen() : React.ReactNode {
 
       const nextPage = currentPage + 1;
 
-      const data = await webApi.get<InboxResponse>(`EmailBox?page=${nextPage}&pageSize=${PAGE_SIZE}`);
+      const data = await webApi.get<InboxResponse>(`emailbox?page=${nextPage}&pageSize=${PAGE_SIZE}`);
 
       // Decrypt emails locally
       const encryptionKeys = await dbContext.sqliteClient.encryptionKeys.getAll();
@@ -271,11 +286,6 @@ export function EmailsScreen() : React.ReactNode {
   }, [confirmAndDelete, t]);
 
   /**
-   * Turn selection mode on or off from the list menu.
-   */
-  const toggleSelectionMode = useCallback((): void => (selection.isActive ? exitSelection() : selection.enter()), [selection, exitSelection]);
-
-  /**
    * Toggle one row from a tap or long-press.
    */
   const toggleEmail = useCallback((entry: MailboxEmail): void => toggleSelected(entry, false), [toggleSelected]);
@@ -314,15 +324,15 @@ export function EmailsScreen() : React.ReactNode {
     }
     navigation.setOptions({
       /**
-       * List menu button.
+       * List menu button, while the menu has something to show.
        */
-      headerRight: (): React.ReactNode => (
+      headerRight: (): React.ReactNode => (canStartSelection ? (
         <TouchableOpacity style={{ padding: 8, marginRight: 8 }} onPress={() => setShowListMenu(prev => !prev)} accessibilityLabel={t('common.moreOptions')}>
           <MaterialIcons name="more-vert" size={24} color={colors.text} />
         </TouchableOpacity>
-      ),
+      ) : null),
     });
-  }, [navigation, colors.text, t]);
+  }, [navigation, colors.text, t, canStartSelection]);
 
   /**
    * Refresh the emails on pull to refresh.
@@ -345,11 +355,6 @@ export function EmailsScreen() : React.ReactNode {
   }, [dbContext.isOffline, loadEmails, syncVault, setIsLoading, setIsRefreshing, exitSelection]);
 
   const styles = StyleSheet.create({
-    centerContainer: {
-      alignItems: 'center',
-      flex: 1,
-      justifyContent: 'center',
-    },
     container: {
       paddingHorizontal: 0,
     },
@@ -358,6 +363,10 @@ export function EmailsScreen() : React.ReactNode {
       paddingHorizontal: 14,
       paddingBottom: (Platform.OS === 'ios' ? insets.bottom + 16 : 10) + (selection.isActive ? SELECTION_BAR_SPACE : 0),
       paddingTop: Platform.OS === 'ios' ? headerHeight + 12 : 16,
+    },
+    emptyContainer: {
+      alignItems: 'center',
+      marginTop: 24,
     },
     emptyText: {
       color: colors.textMuted,
@@ -409,11 +418,11 @@ export function EmailsScreen() : React.ReactNode {
     <View onLayout={scrollSelected.onListHeaderLayout}>
       <TitleContainer
         title={t('emails.title')}
-        right={(
+        right={canStartSelection ? (
           <TouchableOpacity style={{ padding: 8 }} onPress={() => setShowListMenu(prev => !prev)} accessibilityLabel={t('common.moreOptions')}>
             <MaterialIcons name="more-horiz" size={24} color={colors.textMuted} />
           </TouchableOpacity>
-        )}
+        ) : undefined}
       />
       {showsEmails && error && (
         <View style={styles.errorContainer}>
@@ -436,7 +445,7 @@ export function EmailsScreen() : React.ReactNode {
     }
     if (dbContext.isOffline) {
       return (
-        <View style={styles.centerContainer}>
+        <View style={styles.emptyContainer}>
           <ThemedText style={styles.emptyText}>{t('emails.offlineMessage')}</ThemedText>
         </View>
       );
@@ -445,8 +454,8 @@ export function EmailsScreen() : React.ReactNode {
       return null;
     }
     return (
-      <View style={styles.centerContainer}>
-        <ThemedText style={styles.emptyText}>{t('emails.emptyMessage')}</ThemedText>
+      <View style={styles.emptyContainer}>
+        <ThemedText style={styles.emptyText}>{hasPrivateAddress ? t('emails.home.noPrivateEmailsReceivedMessage') : t('emails.home.noEmailClaimsMessage')}</ThemedText>
       </View>
     );
   };
@@ -515,7 +524,7 @@ export function EmailsScreen() : React.ReactNode {
             refreshing={isRefreshing}
             onRefresh={onRefresh}
             colors={[colors.primary]}
-            tintColor={colors.primary}
+            tintColor={colors.refreshControlTint}
             progressViewOffset={Platform.OS === 'ios' ? insets.top : undefined}
           />
         }
@@ -527,7 +536,7 @@ export function EmailsScreen() : React.ReactNode {
       )}
       <ListMenu
         visible={showListMenu}
-        selection={emails.length > 0 || selection.isActive ? { isActive: selection.isActive, onToggle: toggleSelectionMode } : undefined}
+        onStartSelection={canStartSelection ? enterSelection : undefined}
         onClose={() => setShowListMenu(false)}
       />
     </ThemedContainer>

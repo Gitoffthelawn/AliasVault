@@ -40,7 +40,7 @@ const ItemSummary: React.FC<{ item: Item }> = ({ item }) => {
             {item.FolderPath && item.FolderPath.length > 0 && <span className="text-sm text-gray-500 dark:text-gray-400">{truncateFolderPath(item.FolderPath, 3).join(' > ')} &gt; </span>}
             {item.Name || t('items.untitled')}
           </p>
-          {item.HasPasskey && <Icon name="key" className="w-3.5 h-3.5 flex-shrink-0 text-gray-500 dark:text-gray-400" aria-label={t('items.hasPasskey')} />}
+          {item.HasPasskey && <Icon name="user-key-lucide" className="w-3.5 h-3.5 flex-shrink-0 text-gray-500 dark:text-gray-400" aria-label={t('items.hasPasskey')} />}
           {item.HasAttachment && <Icon name="paper-clip" className="w-3.5 h-3.5 flex-shrink-0 text-gray-500 dark:text-gray-400" aria-label={t('items.hasAttachments')} />}
           {item.HasTotp && <Icon name="pin-material" className="w-3.5 h-3.5 flex-shrink-0 text-gray-500 dark:text-gray-400" aria-label={t('items.hasTotp')} />}
         </div>
@@ -124,7 +124,7 @@ const ItemMergeModal: React.FC<ItemMergeModalProps> = ({ item: ref, onClose, onM
               placeholder={t('items.searchPlaceholder')}
               autoFocus
               autoComplete="off"
-              className="block w-full p-2.5 text-sm rounded-lg border border-gray-300 bg-gray-50 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:placeholder-gray-400"
+              className="block w-full p-2.5 text-sm rounded-lg border border-gray-300 bg-gray-50 text-gray-900 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
             />
           </div>
 

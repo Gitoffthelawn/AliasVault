@@ -2,7 +2,8 @@
   "ui": {
     "archive": {
       "source": "heroicons@1.0.6",
-      "icon": "outline/archive"
+      "icon": "outline/archive",
+      "androidDrawable": true
     },
     "arrow-circle-down": {
       "source": "heroicons@1.0.6",
@@ -14,11 +15,13 @@
     },
     "arrow-narrow-down": {
       "source": "heroicons@1.0.6",
-      "icon": "outline/arrow-narrow-down"
+      "icon": "outline/arrow-narrow-down",
+      "androidDrawable": true
     },
     "arrow-narrow-up": {
       "source": "heroicons@1.0.6",
-      "icon": "outline/arrow-narrow-up"
+      "icon": "outline/arrow-narrow-up",
+      "androidDrawable": true
     },
     "arrow-right": {
       "source": "heroicons@1.0.6",
@@ -28,9 +31,18 @@
       "source": "heroicons@1.0.6",
       "icon": "outline/arrows-expand"
     },
+    "at-symbol": {
+      "source": "heroicons@1.0.6",
+      "icon": "outline/at-symbol",
+      "androidDrawable": true
+    },
     "backspace": {
       "source": "heroicons@1.0.6",
       "icon": "outline/backspace"
+    },
+    "book-open": {
+      "source": "heroicons@1.0.6",
+      "icon": "outline/book-open"
     },
     "calendar": {
       "source": "heroicons@1.0.6",
@@ -70,7 +82,8 @@
     },
     "clock": {
       "source": "heroicons@1.0.6",
-      "icon": "outline/clock"
+      "icon": "outline/clock",
+      "androidDrawable": true
     },
     "cloud-upload": {
       "source": "heroicons@1.0.6",
@@ -95,7 +108,12 @@
     "credit-card": {
       "source": "heroicons@1.0.6",
       "icon": "outline/credit-card",
-      "iosImage": true
+      "iosImage": true,
+      "androidDrawable": true
+    },
+    "cursor-click": {
+      "source": "heroicons@1.0.6",
+      "icon": "outline/cursor-click"
     },
     "database": {
       "source": "heroicons@1.0.6",
@@ -109,6 +127,10 @@
       "source": "heroicons@1.0.6",
       "icon": "outline/device-mobile"
     },
+    "dices-lucide": {
+      "source": "lucide@1.91.0",
+      "icon": "dices"
+    },
     "document-duplicate": {
       "source": "heroicons@1.0.6",
       "icon": "outline/document-duplicate",
@@ -117,7 +139,8 @@
     "document-text": {
       "source": "heroicons@1.0.6",
       "icon": "outline/document-text",
-      "iosImage": true
+      "iosImage": true,
+      "androidDrawable": true
     },
     "dots-horizontal": {
       "source": "custom",
@@ -185,7 +208,8 @@
     "identification": {
       "source": "heroicons@1.0.6",
       "icon": "outline/identification",
-      "iosImage": true
+      "iosImage": true,
+      "androidDrawable": true
     },
     "information-circle": {
       "source": "heroicons@1.0.6",
@@ -223,7 +247,7 @@
       "icon": "outline/menu-alt-3"
     },
     "merge": {
-      "source": "lucide@0.469.0",
+      "source": "lucide@1.91.0",
       "icon": "merge",
       "androidDrawable": true
     },
@@ -250,7 +274,8 @@
     },
     "plus": {
       "source": "heroicons@1.0.6",
-      "icon": "outline/plus"
+      "icon": "outline/plus",
+      "androidDrawable": true
     },
     "plus-sm": {
       "source": "heroicons@1.0.6",
@@ -263,6 +288,11 @@
     "question-mark-circle": {
       "source": "heroicons@1.0.6",
       "icon": "outline/question-mark-circle"
+    },
+    "rectangle-ellipsis-lucide": {
+      "source": "lucide@1.91.0",
+      "icon": "rectangle-ellipsis",
+      "androidDrawable": true
     },
     "refresh": {
       "source": "heroicons@1.0.6",
@@ -335,9 +365,18 @@
       "iosImage": true,
       "androidDrawable": true
     },
+    "user-add": {
+      "source": "heroicons@1.0.6",
+      "icon": "outline/user-add"
+    },
     "user-group": {
       "source": "heroicons@1.0.6",
       "icon": "outline/user-group"
+    },
+    "user-key-lucide": {
+      "source": "lucide@1.91.0",
+      "icon": "user-key",
+      "androidDrawable": true
     },
     "users": {
       "source": "heroicons@1.0.6",
@@ -345,12 +384,14 @@
     },
     "view-grid-add": {
       "source": "heroicons@1.0.6",
-      "icon": "outline/view-grid-add"
+      "icon": "outline/view-grid-add",
+      "androidDrawable": true
     },
     "wifi": {
       "source": "heroicons@1.0.6",
       "icon": "outline/wifi",
-      "iosImage": true
+      "iosImage": true,
+      "androidDrawable": true
     },
     "x": {
       "source": "heroicons@1.0.6",

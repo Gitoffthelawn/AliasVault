@@ -7,7 +7,7 @@
 
 namespace AliasVault.TaskRunner.Tasks;
 
-using AliasServerDb;
+using AliasServerDb.Factories;
 using AliasVault.Shared.Server.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -77,6 +77,13 @@ public class LogCleanupTask : IMaintenanceTask
                 .Where(x => x.CreatedAt < cutoffDate)
                 .ExecuteDeleteAsync(cancellationToken);
             _logger.LogInformation("Deleted {Count} mobile login request entries older than {Days} days", deletedCount, settings.MobileLoginLogRetentionDays);
+        }
+
+        if (settings.UserFeedbackRetentionDays > 0)
+        {
+            var cutoffDate = DateTime.UtcNow.AddDays(-settings.UserFeedbackRetentionDays);
+            var deletedCount = await dbContext.UserFeedback.Where(x => x.CreatedAt < cutoffDate).ExecuteDeleteAsync(cancellationToken);
+            _logger.LogInformation("Deleted {Count} user feedback entries older than {Days} days", deletedCount, settings.UserFeedbackRetentionDays);
         }
 
         // Clear sensitive data from stale mobile login requests (fulfilled > 10 minutes ago but not retrieved)

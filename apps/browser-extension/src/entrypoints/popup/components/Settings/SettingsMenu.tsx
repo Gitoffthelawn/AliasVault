@@ -36,7 +36,7 @@ export const SettingsTextField: React.FC<SettingsTextFieldProps> = ({ id, label,
       onChange={e => onChange(e.target.value)}
       placeholder={placeholder}
       aria-invalid={Boolean(error)}
-      className={`w-full px-4 py-3 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 rounded-lg shadow-sm border ${error ? 'border-red-500' : 'border-gray-200 dark:border-gray-700'} focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent`}
+      className={`w-full px-4 py-3 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg shadow-sm border ${error ? 'border-red-500' : 'border-gray-200 dark:border-gray-700'} focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent`}
     />
     {error && <p className="px-1 mt-1.5 text-sm text-red-500">{error}</p>}
     {hint && <p className="px-1 mt-1.5 text-sm text-gray-500 dark:text-gray-400">{hint}</p>}
@@ -50,7 +50,7 @@ type SettingsGroupProps = {
 };
 
 /**
- * A titled card of settings rows.
+ * A section of a settings page: a card of rows, with its title above the card.
  */
 export const SettingsGroup: React.FC<SettingsGroupProps> = ({ title, children }) => (
   <section>
@@ -61,6 +61,32 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({ title, children })
       </div>
     </div>
   </section>
+);
+
+type SettingsFieldProps = {
+  id?: string;
+  label?: string;
+  labelSuffix?: React.ReactNode;
+  description?: string;
+  children?: React.ReactNode;
+};
+
+const FIELD_LABEL_CLASSES = 'block text-gray-900 dark:text-white';
+
+/**
+ * A row in a settings group with an optional label and description above its control or content.
+ */
+export const SettingsField: React.FC<SettingsFieldProps> = ({ id, label, labelSuffix, description, children }) => (
+  <div className="px-4 py-3">
+    {label && (
+      <div className="flex items-center gap-2">
+        {id ? <label htmlFor={id} className={FIELD_LABEL_CLASSES}>{label}</label> : <p className={FIELD_LABEL_CLASSES}>{label}</p>}
+        {labelSuffix}
+      </div>
+    )}
+    {description && <p className={`text-sm text-gray-600 dark:text-gray-400 ${label ? 'mt-0.5' : ''}`}>{description}</p>}
+    {children && <div className={label || description ? 'mt-3' : ''}>{children}</div>}
+  </div>
 );
 
 type SettingsRowProps = {
@@ -144,24 +170,29 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ id, label, checked, 
 type SettingsToggleRowProps = {
   id?: string;
   label: string;
+  labelSuffix?: React.ReactNode;
   description?: string;
   icon?: UiIconName;
   checked: boolean;
-  onChange: () => void;
+  onChange?: () => void;
+  disabled?: boolean;
 };
 
 /**
  * A settings row with a label and an on/off switch.
  */
-export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = ({ id, label, description, icon, checked, onChange }) => (
+export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = ({ id, label, labelSuffix, description, icon, checked, onChange, disabled }) => (
   <div className="px-4 py-3 flex items-center justify-between gap-4">
     <div className="flex items-center min-w-0">
       {icon && <Icon name={icon} className="w-5 h-5 mr-3 shrink-0 text-gray-600 dark:text-gray-400" />}
       <div className="min-w-0">
-        <p className="text-gray-900 dark:text-white">{label}</p>
+        <div className="flex items-center gap-2">
+          <p className="text-gray-900 dark:text-white">{label}</p>
+          {labelSuffix}
+        </div>
         {description && <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">{description}</p>}
       </div>
     </div>
-    <ToggleSwitch id={id} label={label} checked={checked} onChange={onChange} />
+    <ToggleSwitch id={id} label={label} checked={checked} onChange={onChange} disabled={disabled} />
   </div>
 );

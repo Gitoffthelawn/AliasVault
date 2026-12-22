@@ -13,7 +13,7 @@ use crate::vault_codec;
 fn legacy_account_without_vault_key_reports_the_manifest_migration() {
     let unlock_key = crypto::aes_gcm::generate_key();
     let server = FakeServer::new();
-    server.borrow_mut().publish(&open_schema_db(), &unlock_key, &vault_codec::generate_manifest_salt(), 3);
+    server.borrow_mut().publish(&open_schema_db(), &unlock_key, &vault_codec::generate_blob_ref_key(), 3);
     let mut host = legacy_device(&unlock_key, &server, |_| {});
 
     let result = host.sync();
@@ -134,7 +134,7 @@ fn schema_rebuild_of_a_stale_vault_pushes_without_touching_the_key_hierarchy() {
     assert_eq!(result["pushed"], true);
     assert_eq!(latest_migration_id(&host.local), current_stamp, "the local vault is rebuilt onto the current schema");
     assert_eq!(host.item_names(), vec!["Kept item"]);
-    assert!(host.requests_to("VaultKey/Password").is_empty(), "a migrated account is not probed for a key hierarchy");
+    assert!(host.requests_to("vaultkey/password").is_empty(), "a migrated account is not probed for a key hierarchy");
     assert!(host.last_vault_write()["migration"].is_null(), "no key hierarchy is created");
     assert_eq!(host.vault_key, *vek, "the session key stays the VEK");
 }
@@ -198,7 +198,7 @@ fn manifest_migration_of_a_pre_format_session_pulls_the_server_vault_first() {
 
     assert_eq!(result["success"], true, "{}", result);
     assert_eq!(result["pushed"], true);
-    assert_eq!(host.requests_to("Vault").iter().filter(|r| r.method == "GET").count(), 1, "the baseline is pulled once");
+    assert_eq!(host.requests_to("vault").iter().filter(|r| r.method == "GET").count(), 1, "the baseline is pulled once");
     assert_eq!(host.state[state::VAULT_PERSONAL_MANIFEST_ID], PERSONAL_MANIFEST_ID);
     assert_eq!(host.item_names(), vec!["Server item"], "a clean local vault is replaced by the server's, like a login does");
     let write = host.last_vault_write();

@@ -1,11 +1,11 @@
 import { manifestForItemIn, type ItemRef } from '@aliasvault/client/database/ItemRef';
-import { insertIntoSection, nextSectionName } from '@aliasvault/client/items/CustomFieldSections';
+import { insertIntoSection } from '@aliasvault/client/items/CustomFieldSections';
 import { cardValueStartsRevealed, formatCardInput, formatCardValue } from '@aliasvault/client/items/fieldRules/CreditCardRules';
 import { FaviconService } from '@aliasvault/client/items/FaviconService';
 import { fieldTypeLabelKey } from '@aliasvault/client/items/FieldTypeLabel';
-import { fieldErrorMessage, normalizeFieldValue, validateFields, type FieldErrors } from '@aliasvault/client/items/fieldRules/FieldValidation';
+import { fieldErrorMessage, itemNameErrorMessage, normalizeFieldValue, validateItemForm, type FieldErrors } from '@aliasvault/client/items/fieldRules/FieldValidation';
 import { getItemTypeSections } from '@aliasvault/client/items/FieldSections';
-import { usesWebsiteLogo } from '@aliasvault/client/items/ItemLogoView';
+import { usesWebsiteLogo, withFormFieldValues } from '@aliasvault/client/items/ItemLogoView';
 import { prepareItemForDisplay } from '@aliasvault/client/items/ItemPreparation';
 import { isUnknownItemType } from '@aliasvault/client/items/ItemTypeRegistry';
 import { getRemovedByTypeChange, switchItemTypeFieldValues, type FormFieldValue } from '@aliasvault/client/items/ItemTypeSwitch';
@@ -37,8 +37,9 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { AddFieldMenu, type OptionalSection } from '@/components/form/AddFieldMenu';
 import { AdvancedPasswordField } from '@/components/form/AdvancedPasswordField';
 import { CheckboxField } from '@/components/form/CheckboxField';
+import { CustomFieldModal } from '@/components/form/CustomFieldModal';
+import { CustomFieldsList, isSectionDefinition, type CustomFieldDefinition } from '@/components/form/CustomFieldsList';
 import { DateField } from '@/components/form/DateField';
-import { DraggableCustomFieldsList, isSectionDefinition, type CustomFieldDefinition } from '@/components/form/DraggableCustomFieldsList';
 import { EmailDomainField, EMPTY_EMAIL_DOMAINS, type EmailDomains } from '@/components/form/EmailDomainField';
 import { IdentityEmailSuggestions } from '@/components/form/IdentityEmailSuggestions';
 import { LoginIdentifierSwitcher } from '@/components/form/LoginIdentifierSwitcher';
@@ -51,13 +52,14 @@ import { ResizableTextArea } from '@/components/form/ResizableTextArea';
 import { SelectField } from '@/components/form/SelectField';
 import { AttachmentUploader } from '@/components/items/details/AttachmentUploader';
 import { TotpEditor } from '@/components/items/details/TotpEditor';
-import { ItemAdvancedOptions, hasAdvancedOptions } from '@/components/items/ItemAdvancedOptions';
+import { AutofillHiddenLabel, ItemAdvancedOptions, hasAdvancedOptions } from '@/components/items/ItemAdvancedOptions';
 import { ItemLogoPicker } from '@/components/items/ItemLogoPicker';
 import { ItemTypeSelector } from '@/components/items/ItemTypeSelector';
 import LoadingOverlay from '@/components/LoadingOverlay';
 import { ThemedContainer } from '@/components/themed/ThemedContainer';
 import { ThemedText } from '@/components/themed/ThemedText';
 import { RobustPressable } from '@/components/ui/RobustPressable';
+import { UiIcon } from '@/components/ui/UiIcon';
 import { useDb } from '@/context/DbContext';
 import { useDisplayFormat } from '@/context/DisplayFormatContext';
 import { useWebApi } from '@/context/WebApiContext';
@@ -68,6 +70,9 @@ import type { Attachment, Item, ItemField, Passkey, TotpCode, ItemType, FieldTyp
 
 // Default item type for new items
 const DEFAULT_ITEM_TYPE: ItemType = ItemTypes.Login;
+
+// Default values for new custom field section
+const NEW_SECTION = { label: '', fieldType: FieldTypes.Section };
 
 /**
  * Whether a custom field of the given type should be masked in the UI.
@@ -126,9 +131,7 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
   const [personalManifestId, setPersonalManifestId] = useState<string | null>(null);
   const [fieldValues, setFieldValues] = useState<Record<string, string | string[]>>({});
   const [customFields, setCustomFields] = useState<CustomFieldDefinition[]>([]);
-  // The custom field section the add field dialog, or the rename dialog, is open for.
-  const [addingFieldTo, setAddingFieldTo] = useState<string | null>(null);
-  const [renamingSection, setRenamingSection] = useState<string | null>(null);
+  const [isAddingSection, setIsAddingSection] = useState(false);
   const [show2FA, setShow2FA] = useState(false);
   const [showAttachments, setShowAttachments] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -719,35 +722,24 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
   }, []);
 
   /**
-   * Add a custom field section named "Custom Fields", or "Custom Fields (1)" and so on when taken, right after the section
-   * `afterSectionId` (at the end without one). Returns its id.
+   * Add a custom field section named `name` at the end.
    */
-  const addSection = useCallback((afterSectionId?: string): string => {
-    const tempId = crypto.randomUUID();
-    setCustomFields(prev => {
-      const section: CustomFieldDefinition = { tempId, label: nextSectionName(t('common.customFields'), prev.filter(isSectionDefinition).map(f => f.label)), fieldType: FieldTypes.Section, isHidden: false };
-      const afterIndex = afterSectionId === undefined ? -1 : prev.findIndex(f => f.tempId === afterSectionId);
-      return afterIndex === -1 ? [...prev, section] : insertIntoSection(prev, afterIndex, section, isSectionDefinition);
-    });
+  const addSection = useCallback((name: string) => {
+    setCustomFields(prev => [...prev, { tempId: crypto.randomUUID(), label: name, fieldType: FieldTypes.Section, isHidden: false }]);
     setHasUnsavedChanges(true);
-    return tempId;
-  }, [t]);
+  }, []);
 
   /**
-   * Add the custom fields (from the "Add Field" menu, like notes and 2FA): a first section, with the add field dialog open
-   * so the user fills it right away and sees where the next field goes.
+   * Add a custom field section (from the "Add Field" menu): the first is named "Custom Fields", a further one is added once
+   * the user names it.
    */
   const handleAddCustomFields = useCallback(() => {
-    setAddingFieldTo(addSection());
-  }, [addSection]);
-
-  /**
-   * Add a section right after another one (from that section's "+" menu), with the rename dialog open on its default name.
-   * It stays empty, since it may be meant for fields that are already there.
-   */
-  const handleAddSectionAfter = useCallback((afterSectionId: string) => {
-    setRenamingSection(addSection(afterSectionId));
-  }, [addSection]);
+    if (customFields.length > 0) {
+      setIsAddingSection(true);
+    } else {
+      addSection(t('common.customFields'));
+    }
+  }, [t, customFields.length, addSection]);
 
   /**
    * Delete custom field handler.
@@ -828,11 +820,11 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
     });
     sections.push({
       key: 'customFields',
-      isVisible: customFields.length > 0,
+      isVisible: false,
       onAdd: handleAddCustomFields,
     });
     return sections;
-  }, [supportsTotp, show2FA, showAttachments, handle2FAAdd, handleAttachmentsAdd, customFields.length, handleAddCustomFields]);
+  }, [supportsTotp, show2FA, showAttachments, handle2FAAdd, handleAttachmentsAdd, handleAddCustomFields]);
 
   /**
    * Save the item.
@@ -848,11 +840,14 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
       ...applicableSystemFields.map(field => ({ key: field.FieldKey, fieldType: field.FieldType, value: fieldValues[field.FieldKey] })),
       ...customFields.filter(field => !isSectionDefinition(field)).map(field => ({ key: field.tempId, fieldType: field.fieldType, value: fieldValues[field.tempId] })),
     ];
-    const errors = validateFields(formFields, displayFormat.dateFormat, t);
+    const errors = validateItemForm(item.Name, formFields, displayFormat.dateFormat, t);
     setFieldErrors(errors);
     const firstError = Object.values(errors)[0];
     if (firstError) {
       toast.error(firstError.message);
+      if (itemNameErrorMessage(errors, item.Name)) {
+        itemNameRef.current?.focus();
+      }
       return;
     }
 
@@ -901,7 +896,7 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
     let itemToSave: Item = {
       ...item,
       Id: editRef ? editRef.Id : crypto.randomUUID(),
-      Name: item.Name || t('items.untitled'),
+      Name: item.Name,
       Fields: fields,
       UpdatedAt: new Date().toISOString()
     };
@@ -1190,10 +1185,6 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
           />
         );
 
-      case FieldTypes.Text:
-      case FieldTypes.URL:
-      case FieldTypes.Phone:
-      case FieldTypes.Number:
       default:
         // Use username field with regenerate button for login.username
         if (fieldKey === 'login.username') {
@@ -1225,7 +1216,7 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
             value={stringValue}
             onChangeText={(val) => handleFieldChange(fieldKey, val)}
             label={label}
-            keyboardType={fieldType === FieldTypes.Phone ? 'phone-pad' : fieldType === FieldTypes.Number ? 'numeric' : 'default'}
+            keyboardType={fieldType === FieldTypes.Phone ? 'phone-pad' : 'default'}
             onRemove={onRemove}
             testID={testID}
           />
@@ -1424,6 +1415,7 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
               actions={hasAdvancedOptions(item) ? (
                 <ItemAdvancedOptions isHiddenFromAutofill={item.IsHiddenFromAutofill ?? false} onHiddenFromAutofillChange={(hidden) => setItem(prev => prev ? { ...prev, IsHiddenFromAutofill: hidden } : prev)} />
               ) : undefined}
+              notice={hasAdvancedOptions(item) && item.IsHiddenFromAutofill ? <AutofillHiddenLabel /> : undefined}
             />
 
             {/* Item Name and Primary Fields Section */}
@@ -1435,6 +1427,7 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
                   setItem(prev => prev ? { ...prev, Name: value } : prev);
                   setHasUnsavedChanges(true);
                 }}
+                error={itemNameErrorMessage(fieldErrors, item.Name)}
                 folders={folders}
                 selectedFolder={item.FolderId ? { Id: item.FolderId, ManifestId: item.ManifestId } : null}
                 onFolderChange={(folder) => {
@@ -1443,7 +1436,7 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
                 }}
                 logoSlot={
                   <ItemLogoPicker
-                    item={item}
+                    item={withFormFieldValues(item, fieldValues)}
                     pendingSelection={logoSelection}
                     faviconSource={resolvedFaviconSource}
                     websiteSource={websiteSource}
@@ -1481,12 +1474,7 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
                   return (
                     <View key={passkey.Id} style={[styles.passkeyContainer, isMarkedForDeletion && styles.passkeyDeletedContainer]}>
                       <View style={styles.passkeyHeader}>
-                        <MaterialIcons
-                          name="vpn-key"
-                          size={20}
-                          color={isMarkedForDeletion ? colors.errorText : colors.primary}
-                          style={styles.passkeyIcon}
-                        />
+                        <UiIcon name="user-key-lucide" size={20} color={isMarkedForDeletion ? colors.errorText : colors.primary} style={styles.passkeyIcon} />
                         <View style={styles.passkeyHeaderRight}>
                           <View style={styles.passkeyTitleRow}>
                             <ThemedText style={[styles.passkeyTitle, isMarkedForDeletion && styles.passkeyTitleDeleted]}>
@@ -1642,7 +1630,7 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
             )}
 
             {/* Custom fields, a card per section */}
-            <DraggableCustomFieldsList
+            <CustomFieldsList
               customFields={customFields}
               fieldValues={fieldValues}
               fieldErrors={fieldErrors}
@@ -1651,12 +1639,8 @@ export default function AddEditItemScreen({ editRef }: AddEditItemScreenProps): 
               onFieldUpdate={handleUpdateCustomField}
               onFieldDelete={handleDeleteCustomField}
               onFieldAddToSection={handleAddCustomFieldToSection}
-              addingTo={addingFieldTo}
-              onAddingToChange={setAddingFieldTo}
-              renaming={renamingSection}
-              onRenamingChange={setRenamingSection}
-              onSectionAdd={handleAddSectionAfter}
             />
+            <CustomFieldModal isOpen={isAddingSection} initialValues={NEW_SECTION} isNew onClose={() => setIsAddingSection(false)} onSubmit={addSection} />
 
             {/* 2FA TOTP Section */}
             {show2FA && supportsTotp && (

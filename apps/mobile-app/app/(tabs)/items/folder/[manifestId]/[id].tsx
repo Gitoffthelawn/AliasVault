@@ -23,21 +23,21 @@ import { HapticsUtility } from '@/utils/HapticsUtility';
 import { itemRoute } from '@/utils/ItemRoute';
 import { runSharingOperation, sharingFailureMessage } from '@/utils/SharingErrors';
 
+import { useHeaderInset } from '@/hooks/layout/useHeaderInset';
+import { useLayoutChangeCache } from '@/hooks/layout/useLayoutChangeCache';
+import { usePaneRouter } from '@/hooks/layout/usePaneRouter';
+import { usePaneHeaderViews } from '@/hooks/layout/usePaneStack';
+import { useScrollSelectedIntoFlatList } from '@/hooks/layout/useScrollSelectedIntoView';
+import { useIsStackRoute, useSetScreenOptions } from '@/hooks/layout/useTwoPane';
 import { useColors } from '@/hooks/useColorScheme';
-import { useHeaderInset } from '@/hooks/useHeaderInset';
 import { useItemMove } from '@/hooks/useItemMove';
 import { useItemSort, useRecencyGroupStarts } from '@/hooks/useItemSort';
-import { useLayoutChangeCache } from '@/hooks/useLayoutChangeCache';
 import { useListSelection } from '@/hooks/useListSelection';
 import { useNavigationDebounce } from '@/hooks/useNavigationDebounce';
-import { usePaneRouter } from '@/hooks/usePaneRouter';
-import { usePaneHeaderViews } from '@/hooks/usePaneStack';
 import { usePasswordConfirmedAction } from '@/hooks/usePasswordConfirmedAction';
 import { usePersonalManifestId } from '@/hooks/usePersonalManifestId';
 import { useScreenParams } from '@/hooks/useScreenParams';
-import { useScrollSelectedIntoFlatList } from '@/hooks/useScrollSelectedIntoView';
 import { useSharedFolders } from '@/hooks/useSharedFolders';
-import { useIsStackRoute, useSetScreenOptions } from '@/hooks/useTwoPane';
 import { useVaultMutate } from '@/hooks/useVaultMutate';
 import { useVaultRefresh } from '@/hooks/useVaultRefresh';
 import { useVaultSync } from '@/hooks/useVaultSync';
@@ -45,7 +45,6 @@ import { useVaultSync } from '@/hooks/useVaultSync';
 import { DropdownMenu } from '@/components/common/DropdownMenu';
 import { ListMenu, type ListMenuAction } from '@/components/common/ListMenu';
 import { SELECTION_BAR_SPACE } from '@/components/common/SelectionBar';
-import { DeleteFolderModal } from '@/components/folders/DeleteFolderModal';
 import { FolderBreadcrumb } from '@/components/folders/FolderBreadcrumb';
 import { FolderModal } from '@/components/folders/FolderModal';
 import { FolderPill } from '@/components/folders/FolderPill';
@@ -55,6 +54,7 @@ import { ItemRecencyGroupHeader } from '@/components/items/ItemRecencyGroupHeade
 import { ItemSelectionBar } from '@/components/items/ItemSelectionBar';
 import { ItemTypeEmptyState } from '@/components/items/ItemTypeEmptyState';
 import { itemTypeIosImage } from '@/components/items/ItemTypeOptions';
+import { ItemTypePickerSheet } from '@/components/items/ItemTypePickerSheet';
 import { SharedFolderAccessModal } from '@/components/sharing/SharedFolderAccessModal';
 import { ThemedContainer } from '@/components/themed/ThemedContainer';
 import { ThemedText } from '@/components/themed/ThemedText';
@@ -108,15 +108,15 @@ export default function FolderViewScreen(): React.ReactNode {
   const { sortOrder, setSortOrder, showSortMenu, setShowSortMenu, toggleSortMenu } = useItemSort(cached?.sortOrder);
   const [highlightedItemKey, setHighlightedItemKey] = useState<string | null>(null);
   const [showEditFolderModal, setShowEditFolderModal] = useState(false);
-  const [showDeleteFolderModal, setShowDeleteFolderModal] = useState(false);
   const [showCreateSubfolderModal, setShowCreateSubfolderModal] = useState(false);
+  const [isTypePickerOpen, setIsTypePickerOpen] = useState(false);
   /** The folder whose people sheet is open; kept while the folder turns into a shared one or a personal one and the screen moves to it. */
   const [peopleFolder, setPeopleFolder] = useState<{ folder: Folder; isShared: boolean } | null>(null);
   const shared = useSharedFolders();
   const reloadShared = shared.reload;
   const webApi = useWebApi();
   const { syncVault } = useVaultSync();
-  const { showConfirm } = useDialog();
+  const { showConfirm, showDialog } = useDialog();
   const runWithPassword = usePasswordConfirmedAction();
 
   const authContext = useApp();
@@ -168,11 +168,6 @@ export default function FolderViewScreen(): React.ReactNode {
 
   const selection = useListSelection(sortedItems, toSelectedItem, selectedItemKey);
   const { exit: exitSelection, toggle: toggleSelected, enter: enterSelection } = selection;
-
-  /**
-   * Turn selection mode on or off from the list menu.
-   */
-  const toggleSelectionMode = useCallback((): void => (selection.isActive ? exitSelection() : selection.enter()), [selection, exitSelection]);
 
   /**
    * Toggle one row from a tap or long-press.
@@ -324,6 +319,49 @@ export default function FolderViewScreen(): React.ReactNode {
   }, [currentShared, folder?.Name, showConfirm, runWithPassword, webApi, syncVault, reloadShared, router, t]);
 
   /**
+   * Delete the folder (keep items - move them to root).
+   */
+  const handleDeleteFolderOnly = useCallback(async () => {
+    await executeVaultMutation(async () => {
+      await dbContext.sqliteClient!.folders.delete(folderRef);
+    });
+    // Emit event to refresh the home screen folder list
+    emitter.emit('itemChanged');
+    router.back();
+  }, [dbContext.sqliteClient, folderRef, executeVaultMutation, router]);
+
+  /**
+   * Delete the folder and all its contents.
+   */
+  const handleDeleteFolderAndContents = useCallback(async () => {
+    await executeVaultMutation(async () => {
+      await dbContext.sqliteClient!.folders.deleteWithContents(folderRef);
+    });
+    // Emit event to refresh the home screen folder list
+    emitter.emit('itemChanged');
+    router.back();
+  }, [dbContext.sqliteClient, folderRef, executeVaultMutation, router]);
+
+  /**
+   * Delete the shared vault, or ask how to delete the folder: an empty one at once, else keeping or deleting its items.
+   */
+  const deleteFolder = useCallback((): void => {
+    if (isVirtualFolder) {
+      deleteSharedFolder();
+      return;
+    }
+    if (totalItemCountInFolderTree === 0) {
+      showConfirm(t('items.folders.deleteFolder'), '', t('common.delete'), handleDeleteFolderOnly, { confirmStyle: 'destructive' });
+      return;
+    }
+    showDialog(t('items.folders.deleteFolder'), t('items.folders.deleteModal.deleteFolderDescription', { name: folder?.Name ?? '' }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('items.folders.deleteFolderKeepItems'), onPress: handleDeleteFolderOnly },
+      { text: t('items.folders.deleteFolderAndItems'), style: 'destructive', onPress: handleDeleteFolderAndContents },
+    ]);
+  }, [isVirtualFolder, deleteSharedFolder, totalItemCountInFolderTree, showConfirm, showDialog, folder?.Name, handleDeleteFolderOnly, handleDeleteFolderAndContents, t]);
+
+  /**
    * Set up the header.
    */
   useEffect(() => {
@@ -398,14 +436,11 @@ export default function FolderViewScreen(): React.ReactNode {
         label: t('common.delete'),
         icon: 'delete',
         destructive: true,
-        /**
-         * Delete the shared vault, or open the delete folder modal.
-         */
-        onPress: () => (isVirtualFolder ? deleteSharedFolder() : setShowDeleteFolderModal(true)),
+        onPress: deleteFolder,
       });
     }
     return actions;
-  }, [isStackRoute, canShareFolder, folder, canEditFolder, canDeleteFolder, isVirtualFolder, deleteSharedFolder, t]);
+  }, [isStackRoute, canShareFolder, folder, canEditFolder, canDeleteFolder, isVirtualFolder, deleteFolder, t]);
 
   /**
    * Delete an item (move to trash).
@@ -492,30 +527,6 @@ export default function FolderViewScreen(): React.ReactNode {
   }, [currentShared, syncVault, loadItems, t]);
 
   /**
-   * Delete the folder (keep items - move them to root).
-   */
-  const handleDeleteFolderOnly = useCallback(async () => {
-    await executeVaultMutation(async () => {
-      await dbContext.sqliteClient!.folders.delete(folderRef);
-    });
-    // Emit event to refresh the home screen folder list
-    emitter.emit('itemChanged');
-    router.back();
-  }, [dbContext.sqliteClient, folderRef, executeVaultMutation, router]);
-
-  /**
-   * Delete the folder and all its contents.
-   */
-  const handleDeleteFolderAndContents = useCallback(async () => {
-    await executeVaultMutation(async () => {
-      await dbContext.sqliteClient!.folders.deleteWithContents(folderRef);
-    });
-    // Emit event to refresh the home screen folder list
-    emitter.emit('itemChanged');
-    router.back();
-  }, [dbContext.sqliteClient, folderRef, executeVaultMutation, router]);
-
-  /**
    * Handle item type selection from the FAB menu.
    */
   const handleAddItem = useCallback((itemType: ItemType) => {
@@ -528,9 +539,7 @@ export default function FolderViewScreen(): React.ReactNode {
   /**
    * Open the list of all item types, for an item in this folder.
    */
-  const handleShowAllTypes = useCallback(() => {
-    navigate(() => router.push({ pathname: '/(tabs)/items/add-type', params: { folderId: folderRef.Id, folderManifestId: folderRef.ManifestId } }));
-  }, [folderRef, router, navigate]);
+  const handleShowAllTypes = useCallback(() => setIsTypePickerOpen(true), []);
 
   /**
    * Handle subfolder click.
@@ -971,9 +980,9 @@ export default function FolderViewScreen(): React.ReactNode {
           )}
           {hasRail && (
             <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t('common.moreOptions')}>
-              {(sortedItems.length > 0 || selection.isActive) && (
+              {sortedItems.length > 0 && !selection.isActive && (
                 <Stack.Toolbar.Menu inline>
-                  <Stack.Toolbar.MenuAction icon="checkmark.circle" onPress={toggleSelectionMode}>{selection.isActive ? t('common.selection.disable') : t('common.selection.enable')}</Stack.Toolbar.MenuAction>
+                  <Stack.Toolbar.MenuAction icon="checkmark.circle" onPress={() => enterSelection()}>{t('common.select')}</Stack.Toolbar.MenuAction>
                 </Stack.Toolbar.Menu>
               )}
               <Stack.Toolbar.Menu inline title={t('items.sort.title')}>
@@ -985,7 +994,7 @@ export default function FolderViewScreen(): React.ReactNode {
                 <Stack.Toolbar.Menu inline>
                   {canShareFolder && folder && <Stack.Toolbar.MenuAction icon="person.2" onPress={() => setPeopleFolder({ folder, isShared: isVirtualFolder })}>{t('common.share')}</Stack.Toolbar.MenuAction>}
                   {canEditFolder && <Stack.Toolbar.MenuAction icon="pencil" onPress={() => setShowEditFolderModal(true)}>{t('common.edit')}</Stack.Toolbar.MenuAction>}
-                  {canDeleteFolder && <Stack.Toolbar.MenuAction icon="trash" destructive onPress={() => (isVirtualFolder ? deleteSharedFolder() : setShowDeleteFolderModal(true))}>{t('common.delete')}</Stack.Toolbar.MenuAction>}
+                  {canDeleteFolder && <Stack.Toolbar.MenuAction icon="trash" destructive onPress={deleteFolder}>{t('common.delete')}</Stack.Toolbar.MenuAction>}
                 </Stack.Toolbar.Menu>
               )}
             </Stack.Toolbar.Menu>
@@ -998,7 +1007,7 @@ export default function FolderViewScreen(): React.ReactNode {
             <Stack.Toolbar.Button icon="pencil" onPress={() => setShowEditFolderModal(true)}>{t('common.edit')}</Stack.Toolbar.Button>
           )}
           {!hasRail && canDeleteFolder && (
-            <Stack.Toolbar.Button icon="trash" tintColor={colors.destructive} onPress={() => (isVirtualFolder ? deleteSharedFolder() : setShowDeleteFolderModal(true))}>{t('common.delete')}</Stack.Toolbar.Button>
+            <Stack.Toolbar.Button icon="trash" tintColor={colors.destructive} onPress={deleteFolder}>{t('common.delete')}</Stack.Toolbar.Button>
           )}
         </ScreenToolbar>
       )}
@@ -1022,7 +1031,7 @@ export default function FolderViewScreen(): React.ReactNode {
             refreshing={refreshing}
             onRefresh={onRefresh}
             colors={[colors.primary]}
-            tintColor={colors.primary}
+            tintColor={colors.refreshControlTint}
           />
         }
         renderItem={({ item: itm, index }) =>
@@ -1076,7 +1085,7 @@ export default function FolderViewScreen(): React.ReactNode {
       {/* List menu overlay */}
       <ListMenu
         visible={showSortMenu}
-        selection={sortedItems.length > 0 || selection.isActive ? { isActive: selection.isActive, onToggle: toggleSelectionMode } : undefined}
+        onStartSelection={sortedItems.length > 0 && !selection.isActive ? enterSelection : undefined}
         sortOrder={sortOrder}
         onSelect={changeSortOrder}
         actions={folderMenuActions}
@@ -1087,6 +1096,8 @@ export default function FolderViewScreen(): React.ReactNode {
       {/* Folder picker of the item context menu's Move */}
       {movePickerElement}
 
+      <ItemTypePickerSheet isOpen={isTypePickerOpen} onClose={() => setIsTypePickerOpen(false)} addParams={{ folderId: folderRef.Id, folderManifestId: folderRef.ManifestId }} />
+
       {/* Folder modals; a shared folder is renamed through its shared manifest, whose name an invitation has to fit */}
       <FolderModal
         isOpen={showEditFolderModal}
@@ -1095,6 +1106,7 @@ export default function FolderViewScreen(): React.ReactNode {
         initialName={folder?.Name || ''}
         mode="edit"
         maxLength={isVirtualFolder ? MAX_SHARED_VAULT_NAME_LENGTH : undefined}
+        isShared={isVirtualFolder}
       />
       <FolderModal
         isOpen={showCreateSubfolderModal}
@@ -1102,13 +1114,6 @@ export default function FolderViewScreen(): React.ReactNode {
         onSave={handleCreateSubfolder}
         initialName=""
         mode="create"
-      />
-      <DeleteFolderModal
-        isOpen={showDeleteFolderModal}
-        onClose={() => setShowDeleteFolderModal(false)}
-        onDeleteFolderOnly={handleDeleteFolderOnly}
-        onDeleteFolderAndContents={handleDeleteFolderAndContents}
-        itemCount={totalItemCountInFolderTree}
       />
       {peopleFolder && (
         <SharedFolderAccessModal

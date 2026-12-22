@@ -8,6 +8,10 @@
 namespace AliasVault.Api.Controllers.V2;
 
 using AliasServerDb;
+using AliasServerDb.Abstracts;
+using AliasServerDb.Extensions;
+using AliasServerDb.Factories;
+using AliasServerDb.Models;
 using AliasVault.Api.Controllers.Abstracts;
 using AliasVault.Api.Helpers;
 using AliasVault.Api.Models;
@@ -856,7 +860,7 @@ public class VaultController(
     {
         foreach (var groupId in groupIds.Distinct().Order())
         {
-            await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"alias-quota:" + groupId}, 0))");
+            await context.Database.AdvisoryLockAsync($"alias-quota:{groupId}");
         }
     }
 

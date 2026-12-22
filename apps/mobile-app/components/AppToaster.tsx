@@ -7,7 +7,7 @@ import { FullWindowOverlay } from 'react-native-screens';
 import { Toaster } from 'sonner-native';
 
 import { useColors, useColorScheme } from '@/hooks/useColorScheme';
-import { RAIL_EDGE_MARGIN, useBottomBar } from '@/hooks/useBottomBar';
+import { RAIL_EDGE_MARGIN, useBottomBar } from '@/hooks/layout/useBottomBar';
 import { setToastVisible } from '@/hooks/useToastVisible';
 
 /** Height of the Material bottom navigation bar of the Android tabs. */
@@ -94,7 +94,7 @@ export function AppToaster(): React.ReactNode {
       icons={{
         success: <MaterialIcons name="check-circle-outline" size={20} color={colors.toastSuccessIcon} />,
         error: <MaterialIcons name="error-outline" size={20} color={colors.toastErrorIcon} />,
-        info: <MaterialIcons name="info-outline" size={20} color={colors.info} />,
+        info: <MaterialIcons name="info-outline" size={20} color={colors.primary} />,
         warning: <MaterialIcons name="warning-amber" size={20} color={colors.warning} />,
       }}
     />

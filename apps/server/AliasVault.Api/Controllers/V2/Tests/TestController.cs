@@ -15,6 +15,8 @@
 namespace AliasVault.Api.Controllers.V2.Tests;
 
 using AliasServerDb;
+using AliasServerDb.Abstracts;
+using AliasServerDb.Factories;
 using AliasVault.Api.Controllers.Abstracts;
 using AliasVault.Api.Controllers.Tests;
 using AliasVault.Api.Helpers;
@@ -71,7 +73,7 @@ public class TestController(
     /// </summary>
     /// <returns>Never returns - always throws.</returns>
     [AllowAnonymous]
-    [HttpGet("Error")]
+    [HttpGet("error")]
     public IActionResult TestCallError()
     {
         if (!environment.IsDevelopment())

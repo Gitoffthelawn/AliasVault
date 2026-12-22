@@ -2,11 +2,12 @@ import { scopedKey, type ItemRef } from '@aliasvault/client/database/ItemRef';
 import { CredentialSortOrder } from '@aliasvault/client/database/repositories/SettingsRepository';
 import { selectedItemKey, toSelectedItem } from '@aliasvault/client/items/BulkItemActions';
 import { compareFolderNames, getRecursiveItemCount, isSharedFolder } from '@aliasvault/client/items/FolderUtils';
-import { ItemFilter, applySearchFilter, applyTypeFilter, isItemTypeFilter, type ItemFilterType } from '@aliasvault/client/items/ItemFilters';
+import { ItemFilter, applySearchFilter, applyTypeFilter, countItemFilters, isItemTypeFilter, type ItemFilterType } from '@aliasvault/client/items/ItemFilters';
 import { sortItems } from '@aliasvault/client/items/ItemSort';
 import { itemTypeTitleKey } from '@aliasvault/client/items/ItemTypeRegistry';
 import { sharingText } from '@aliasvault/client/sharing/SharingView';
 import { type ItemType } from '@aliasvault/models/vault';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useNavigation } from 'expo-router';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -14,27 +15,29 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, Platform, Animated, TouchableOpacity, View, RefreshControl, type FlatList } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isCredentialExchangeAvailable } from '@/utils/CredentialExchange';
 import type { DisplayItem } from '@/utils/DisplayItem';
 import emitter from '@/utils/EventEmitter';
 import { folderRoute } from '@/utils/FolderRoute';
 import { HapticsUtility } from '@/utils/HapticsUtility';
 import { itemRoute } from '@/utils/ItemRoute';
 
+import { useLayoutChangeCache } from '@/hooks/layout/useLayoutChangeCache';
+import { usePaneRouter } from '@/hooks/layout/usePaneRouter';
+import { useRailSideBleed } from '@/hooks/layout/useRailSideFlush';
+import { useScrollSelectedIntoFlatList } from '@/hooks/layout/useScrollSelectedIntoView';
+import { useSetScreenOptions } from '@/hooks/layout/useTwoPane';
 import { useAppReviewPrompt } from '@/hooks/useAppReviewPrompt';
 import { useColors } from '@/hooks/useColorScheme';
+import { useImportFromOtherApp } from '@/hooks/useImportFromOtherApp';
 import { useItemMove } from '@/hooks/useItemMove';
 import { useRecencyGroupStarts } from '@/hooks/useItemSort';
-import { useLayoutChangeCache } from '@/hooks/useLayoutChangeCache';
 import { useListSelection } from '@/hooks/useListSelection';
 import { useMinDurationLoading } from '@/hooks/useMinDurationLoading';
 import { useNavigationDebounce } from '@/hooks/useNavigationDebounce';
-import { usePaneRouter } from '@/hooks/usePaneRouter';
 import { usePersonalManifestId } from '@/hooks/usePersonalManifestId';
-import { useRailSideBleed } from '@/hooks/useRailSideFlush';
 import { useScreenParams } from '@/hooks/useScreenParams';
-import { useScrollSelectedIntoFlatList } from '@/hooks/useScrollSelectedIntoView';
 import { useSharedFolders } from '@/hooks/useSharedFolders';
-import { useSetScreenOptions } from '@/hooks/useTwoPane';
 import { useVaultMutate } from '@/hooks/useVaultMutate';
 import { useVaultRefresh } from '@/hooks/useVaultRefresh';
 import { useVaultSync } from '@/hooks/useVaultSync';
@@ -50,6 +53,7 @@ import { ItemFilterMenu } from '@/components/items/ItemFilterMenu';
 import { ItemRecencyGroupHeader } from '@/components/items/ItemRecencyGroupHeader';
 import { ItemSelectionBar } from '@/components/items/ItemSelectionBar';
 import { ItemTypeEmptyState } from '@/components/items/ItemTypeEmptyState';
+import { ItemTypePickerSheet } from '@/components/items/ItemTypePickerSheet';
 import { SharedFolderInvitationModal } from '@/components/sharing/SharedFolderInvitationModal';
 import { ThemedContainer } from '@/components/themed/ThemedContainer';
 import { ThemedText } from '@/components/themed/ThemedText';
@@ -73,6 +77,7 @@ export function ItemsScreen(): React.ReactNode {
   const { t } = useTranslation();
   const colors = useColors();
   const navigate = useNavigationDebounce();
+  const importFromOtherApp = useImportFromOtherApp();
   const { scroll: headerScroll, onScroll: onHeaderScroll } = useCollapsibleHeaderScroll();
   const navigation = useNavigation();
   const setScreenOptions = useSetScreenOptions();
@@ -86,10 +91,11 @@ export function ItemsScreen(): React.ReactNode {
   const [itemsList, setItemsList] = useState<DisplayItem[]>(cached?.items ?? []);
   const [folders, setFolders] = useState<Folder[]>(cached?.folders ?? []);
   const personalManifestId = usePersonalManifestId();
-  const [isLoadingItems, setIsLoadingItems] = useMinDurationLoading(false, 200);
+  const [isLoadingItems, setIsLoadingItems] = useMinDurationLoading(cached === undefined, 200);
   const [hasLoadedItems, setHasLoadedItems] = useState(cached !== undefined);
   const { executeVaultMutation } = useVaultMutate();
   const [showFolderModal, setShowFolderModal] = useState(false);
+  const [isTypePickerOpen, setIsTypePickerOpen] = useState(false);
   const shared = useSharedFolders();
   const { syncVault } = useVaultSync();
   const [openInvitationId, setOpenInvitationId] = useState<string | null>(null);
@@ -200,6 +206,11 @@ export function ItemsScreen(): React.ReactNode {
   }, [folders, itemsList, searchQuery, filterType, personalManifestId]);
 
   /**
+   * How many items each filter matches in the whole vault.
+   */
+  const filterCounts = useMemo(() => countItemFilters(itemsList), [itemsList]);
+
+  /**
    * Get the title based on the active filter.
    */
   const getFilterTitle = useCallback((): string => {
@@ -258,9 +269,12 @@ export function ItemsScreen(): React.ReactNode {
   const { exit: exitSelection, toggle: toggleSelected, enter: enterSelection } = selection;
 
   /**
-   * Turn selection mode on or off from the list menu.
+   * Toggle grouping the items into folders from the list menu, and remember it.
    */
-  const toggleSelectionMode = useCallback((): void => (selection.isActive ? exitSelection() : selection.enter()), [selection, exitSelection]);
+  const toggleShowFolders = useCallback((): void => {
+    setShowFolderItems(!showFolderItems);
+    LocalPreferencesService.setShowFolders(!showFolderItems);
+  }, [showFolderItems]);
 
   /**
    * Toggle one row from a tap or long-press; stable, so the memoized cards don't re-render for it.
@@ -523,9 +537,7 @@ export function ItemsScreen(): React.ReactNode {
   /**
    * Open the list of all item types.
    */
-  const handleShowAllTypes = useCallback(() => {
-    navigate(() => router.push({ pathname: '/(tabs)/items/add-type', params: addItemParams }));
-  }, [router, addItemParams, navigate]);
+  const handleShowAllTypes = useCallback(() => setIsTypePickerOpen(true), []);
 
   const styles = StyleSheet.create({
     container: {
@@ -788,6 +800,8 @@ export function ItemsScreen(): React.ReactNode {
     };
 
     const showClearButtons = searchQuery || filterType !== ItemFilter.All;
+    // An empty vault points to the import from another app on this device, where the system offers it.
+    const showDeviceImport = isCredentialExchangeAvailable && !showClearButtons && !hasItemsInFoldersOnly;
     // The type's create row sits where the first item would, without the message's top margin.
     const showTypeEmptyState = isItemTypeFilter(filterType) && !searchQuery;
 
@@ -820,6 +834,20 @@ export function ItemsScreen(): React.ReactNode {
                 <Text style={styles.clearFilterButtonText}>{t('items.clearFilter')}</Text>
               </TouchableOpacity>
             )}
+          </View>
+        )}
+
+        {showDeviceImport && (
+          <View style={styles.clearButtonsContainer}>
+            <TouchableOpacity
+              style={styles.clearFilterButton}
+              onPress={importFromOtherApp}
+              testID="empty-vault-device-import"
+            >
+              {/* The glyph of the same import in Settings > Import/Export. */}
+              <Ionicons name="phone-portrait-outline" size={16} color={colors.primary} />
+              <Text style={styles.clearFilterButtonText}>{t('settings.credentialExchange.importTitle')}</Text>
+            </TouchableOpacity>
           </View>
         )}
       </View>
@@ -892,7 +920,7 @@ export function ItemsScreen(): React.ReactNode {
               refreshing={refreshing}
               onRefresh={onRefresh}
               colors={[colors.primary]}
-              tintColor={colors.primary}
+              tintColor={colors.refreshControlTint}
               progressViewOffset={Platform.OS === 'ios' ? insets.top : undefined}
             />
           }
@@ -946,22 +974,18 @@ export function ItemsScreen(): React.ReactNode {
       <ItemFilterMenu
         visible={showFilterMenu}
         activeFilter={filterType}
+        counts={filterCounts}
         recentlyDeletedCount={recentlyDeletedCount}
-        showFoldersToggle
-        showFolders={showFolderItems}
         onClose={() => setShowFilterMenu(false)}
         onSelectFilter={(filter) => setFilterType(filter)}
         onSelectRecentlyDeleted={() => router.push('/(tabs)/items/deleted')}
-        onToggleShowFolders={(next) => {
-          setShowFolderItems(next);
-          LocalPreferencesService.setShowFolders(next);
-        }}
       />
 
       {/* List menu overlay: selection mode and sort order */}
       <ListMenu
         visible={showSortMenu}
-        selection={sortedItems.length > 0 || selection.isActive ? { isActive: selection.isActive, onToggle: toggleSelectionMode } : undefined}
+        onStartSelection={sortedItems.length > 0 && !selection.isActive ? enterSelection : undefined}
+        showFolders={{ isOn: showFolderItems, onToggle: toggleShowFolders }}
         sortOrder={sortOrder}
         onSelect={async (order: CredentialSortOrder) => {
           setSortOrder(order);
@@ -975,6 +999,8 @@ export function ItemsScreen(): React.ReactNode {
 
       {/* Folder picker of the item context menu's Move */}
       {movePickerElement}
+
+      <ItemTypePickerSheet isOpen={isTypePickerOpen} onClose={() => setIsTypePickerOpen(false)} addParams={addItemParams} />
 
       {/* Create folder modal */}
       <FolderModal
@@ -1004,5 +1030,5 @@ export function ItemsScreen(): React.ReactNode {
  */
 export default function ItemsRoute(): React.ReactNode {
   const { t } = useTranslation();
-  return <TwoPaneRoot placeholderIcon="key" placeholderMessage={t('common.selectItemMessage')}><ItemsScreen /></TwoPaneRoot>;
+  return <TwoPaneRoot placeholderIcon="archive" placeholderMessage={t('common.selectItemMessage')}><ItemsScreen /></TwoPaneRoot>;
 }

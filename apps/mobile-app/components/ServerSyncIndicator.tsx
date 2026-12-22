@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toast } from 'sonner-native';
 
 import { useColors } from '@/hooks/useColorScheme';
-import { useFloatingBottomInset } from '@/hooks/useFloatingBottomInset';
+import { useFloatingBottomInset } from '@/hooks/layout/useFloatingBottomInset';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useVaultSync } from '@/hooks/useVaultSync';
 
@@ -25,10 +25,10 @@ const MIN_SYNC_DISPLAY_TIME = 1500;
  * Displays sync state badges for offline mode, syncing, uploading, and pending sync.
  *
  * Priority order (highest to lowest):
- * 1. Offline (amber) - network unavailable
+ * 1. Offline (gray) - network unavailable
  * 2. Syncing (green spinner) - downloading new vault from server (minimum 1.5s display)
- * 3. Uploading (blue spinner) - uploading local changes to server
- * 4. Pending (blue icon) - local changes waiting to be uploaded, tappable to retry
+ * 3. Uploading (primary spinner) - uploading local changes to server
+ * 4. Pending (primary icon) - local changes waiting to be uploaded, tappable to retry
  * 5. Hidden - when synced
  *
  * Rendered inside each tab so the bottom inset includes the native tab bar.
@@ -137,26 +137,26 @@ export function ServerSyncIndicator(): React.ReactNode {
       zIndex: 999,
     },
     offline: {
-      backgroundColor: colors.warningBackground,
+      backgroundColor: colors.elevatedBackground,
     },
     syncing: {
       backgroundColor: colors.successBackground,
     },
     pending: {
-      backgroundColor: colors.infoBackground,
+      backgroundColor: colors.syncUploadBackground,
     },
     text: {
       fontSize: 13,
       fontWeight: '600',
     },
     offlineText: {
-      color: colors.warning,
+      color: colors.textMuted,
     },
     syncingText: {
       color: colors.success,
     },
     pendingText: {
-      color: colors.info,
+      color: colors.syncUpload,
     },
     badge: {
       backgroundColor: colors.destructive,
@@ -181,10 +181,10 @@ export function ServerSyncIndicator(): React.ReactNode {
       >
         <View>
           {isRetrying ? (
-            <ActivityIndicator size="small" color={colors.warning} />
+            <ActivityIndicator size="small" color={colors.textMuted} />
           ) : (
             <>
-              <Ionicons name="cloud-offline" size={18} color={colors.warning} />
+              <Ionicons name="cloud-offline" size={18} color={colors.textMuted} />
               {dbContext.hasUnsyncedUserChanges && (
                 <View style={styles.badge} />
               )}
@@ -215,7 +215,7 @@ export function ServerSyncIndicator(): React.ReactNode {
   if (dbContext.isUploading) {
     return (
       <View style={[styles.container, styles.pending]} testID="sync-indicator-uploading">
-        <ActivityIndicator size="small" color={colors.info} />
+        <ActivityIndicator size="small" color={colors.syncUpload} />
         <ThemedText style={[styles.text, styles.pendingText]}>
           {t('sync.syncing')}
         </ThemedText>
@@ -233,9 +233,9 @@ export function ServerSyncIndicator(): React.ReactNode {
         testID="sync-indicator-pending"
       >
         {isRetrying ? (
-          <ActivityIndicator size="small" color={colors.info} />
+          <ActivityIndicator size="small" color={colors.syncUpload} />
         ) : (
-          <Ionicons name="cloud-upload" size={18} color={colors.info} />
+          <Ionicons name="cloud-upload" size={18} color={colors.syncUpload} />
         )}
         <ThemedText style={[styles.text, styles.pendingText]}>
           {t('sync.pending')}

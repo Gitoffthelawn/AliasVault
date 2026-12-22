@@ -1,14 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  StyleSheet,
-  Modal,
-  ScrollView,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-} from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import type { UiIconName } from '@aliasvault/models/icons';
 import type { SystemFieldDefinition } from '@aliasvault/models/vault';
@@ -16,10 +9,9 @@ import { FieldCategories, getFieldLabelKey } from '@aliasvault/models/vault';
 
 import { useColors } from '@/hooks/useColorScheme';
 
-import { ModalBackdrop } from '@/components/common/ModalBackdrop';
+import { TaskSheet, TaskSheetOptionList, useAfterTaskSheetDismiss, type TaskSheetOption } from '@/components/common/TaskSheet';
 import { ThemedText } from '@/components/themed/ThemedText';
 import { RobustPressable } from '@/components/ui/RobustPressable';
-import { UiIcon } from '@/components/ui/UiIcon';
 
 /**
  * Configuration for an optional section (not field-based).
@@ -62,16 +54,6 @@ type AddFieldMenuProps = {
 };
 
 /**
- * Menu option for internal use.
- */
-type MenuOption = {
-  key: string;
-  label: string;
-  icon: UiIconName;
-  action: () => void;
-};
-
-/**
  * Get icon for a field category.
  */
 const getFieldIcon = (category: string): UiIconName => {
@@ -106,9 +88,7 @@ const getSectionIcon = (key: string): UiIconName => {
 };
 
 /**
- * A dropdown menu for adding optional fields and sections to an item.
- * Dynamically determines which options to show based on system field registry
- * and current field visibility.
+ * The "Add Field" button and its task sheet of the optional fields and sections that can still be added to the item.
  */
 export const AddFieldMenu: React.FC<AddFieldMenuProps> = ({
   optionalSystemFields,
@@ -119,6 +99,15 @@ export const AddFieldMenu: React.FC<AddFieldMenuProps> = ({
   const { t } = useTranslation();
   const colors = useColors();
   const [isOpen, setIsOpen] = useState(false);
+  const { runAfterDismiss, onDismiss } = useAfterTaskSheetDismiss();
+
+  /**
+   * Close the sheet and run the picked action once it is gone: some open a sheet of their own (2FA, custom field).
+   */
+  const pick = useCallback((action: () => void): void => {
+    runAfterDismiss(action);
+    setIsOpen(false);
+  }, [runAfterDismiss]);
 
   const styles = StyleSheet.create({
     addButton: {
@@ -129,67 +118,20 @@ export const AddFieldMenu: React.FC<AddFieldMenuProps> = ({
       borderWidth: 2,
       flexDirection: 'row',
       justifyContent: 'center',
-      paddingVertical: 12,
+      paddingVertical: 9,
     },
     addButtonText: {
       color: colors.textMuted,
-      fontSize: 14,
       fontWeight: '600',
-      marginLeft: 8,
-    },
-    menuContainer: {
-      backgroundColor: colors.modalSurface,
-      borderColor: colors.accentBorder,
-      borderRadius: 12,
-      borderWidth: 1,
-      maxHeight: '80%',
-      overflow: 'hidden',
-    },
-    menuOption: {
-      alignItems: 'center',
-      borderBottomColor: colors.accentBorder,
-      borderBottomWidth: 1,
-      flexDirection: 'row',
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-    },
-    menuOptionIcon: {
-      marginRight: 12,
-    },
-    menuOptionText: {
-      color: colors.text,
-      fontSize: 16,
-      fontWeight: '500',
-    },
-    modalOverlay: {
-      flex: 1,
-      justifyContent: 'flex-end',
-      paddingBottom: 40,
-      paddingHorizontal: 20,
+      marginLeft: 6,
     },
   });
 
   /**
-   * Handle adding a system field and closing menu.
-   */
-  const handleAddSystemField = useCallback((fieldKey: string): void => {
-    callbacks.onAddSystemField(fieldKey);
-    setIsOpen(false);
-  }, [callbacks]);
-
-  /**
-   * Handle adding an optional section and closing menu.
-   */
-  const handleAddSection = useCallback((onAdd: () => void): void => {
-    onAdd();
-    setIsOpen(false);
-  }, []);
-
-  /**
    * Build menu options based on optional system fields and sections.
    */
-  const menuOptions = useMemo((): MenuOption[] => {
-    const options: MenuOption[] = [];
+  const menuOptions = useMemo((): TaskSheetOption[] => {
+    const options: TaskSheetOption[] = [];
 
     // Add optional system fields that are not currently visible
     optionalSystemFields.forEach(field => {
@@ -198,7 +140,8 @@ export const AddFieldMenu: React.FC<AddFieldMenuProps> = ({
           key: field.FieldKey,
           label: t(getFieldLabelKey(field.FieldKey), { defaultValue: field.FieldKey }),
           icon: getFieldIcon(field.Category),
-          action: (): void => handleAddSystemField(field.FieldKey),
+          onPress: (): void => pick(() => callbacks.onAddSystemField(field.FieldKey)),
+          testID: `add-field-${field.FieldKey}`,
         });
       }
     });
@@ -210,13 +153,14 @@ export const AddFieldMenu: React.FC<AddFieldMenuProps> = ({
           key: section.key,
           label: t(`common.${section.key === '2fa' ? 'twoFactorAuthentication' : section.key}`),
           icon: getSectionIcon(section.key),
-          action: (): void => handleAddSection(section.onAdd),
+          onPress: (): void => pick(section.onAdd),
+          testID: `add-field-${section.key}`,
         });
       }
     });
 
     return options;
-  }, [optionalSystemFields, visibleFieldKeys, optionalSections, t, handleAddSystemField, handleAddSection]);
+  }, [optionalSystemFields, visibleFieldKeys, optionalSections, t, callbacks, pick]);
 
   // Nothing left to add: no "Add Field" button at all, rather than one that opens an empty menu.
   if (menuOptions.length === 0) {
@@ -229,45 +173,15 @@ export const AddFieldMenu: React.FC<AddFieldMenuProps> = ({
         style={styles.addButton}
         onPress={() => setIsOpen(true)}
       >
-        <MaterialIcons name="add" size={24} color={colors.textMuted} />
+        <MaterialIcons name="add" size={20} color={colors.textMuted} />
         <ThemedText style={styles.addButtonText}>
           {t('itemTypes.addField')}
         </ThemedText>
       </RobustPressable>
 
-      {/* Main Menu Modal - Action sheet style, slides from bottom */}
-      <Modal
-        visible={isOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsOpen(false)}
-      >
-        <ModalBackdrop />
-        <TouchableWithoutFeedback onPress={() => setIsOpen(false)}>
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={styles.menuContainer}>
-                <ScrollView bounces={false}>
-                  {menuOptions.map((option, index) => (
-                    <TouchableOpacity
-                      key={option.key}
-                      style={[
-                        styles.menuOption,
-                        index === menuOptions.length - 1 && { borderBottomWidth: 0 },
-                      ]}
-                      onPress={option.action}
-                      activeOpacity={0.7}
-                    >
-                      <UiIcon name={option.icon} size={20} color={colors.textMuted} style={styles.menuOptionIcon} />
-                      <ThemedText style={styles.menuOptionText}>{option.label}</ThemedText>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+      <TaskSheet isOpen={isOpen} onClose={() => setIsOpen(false)} onDismiss={onDismiss} title={t('itemTypes.addField')} size="fit" scrollable testID="add-field-sheet">
+        <TaskSheetOptionList options={menuOptions} />
+      </TaskSheet>
     </>
   );
 };

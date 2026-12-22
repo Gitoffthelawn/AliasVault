@@ -3,7 +3,7 @@ import { CredentialSortOrder } from '@aliasvault/client/database/repositories/Se
 import { selectedItemKey, toSelectedItem, type SelectedItem } from '@aliasvault/client/items/BulkItemActions';
 import { canHaveSubfolders, compareFolderNames, getDescendantFolderIds, getFolderPath, getItemsInFolderTree, getRecursiveItemCount, isItemInFolder, isSharedFolder } from '@aliasvault/client/items/FolderUtils';
 import { ITEM_DRAG_POINTER } from '@aliasvault/client/items/ItemDrag';
-import { ItemFilter, applySearchFilter, applyTypeFilter, isItemTypeFilter, parseItemFilterType, type ItemFilterType } from '@aliasvault/client/items/ItemFilters';
+import { ItemFilter, applySearchFilter, applyTypeFilter, countItemFilters, isItemTypeFilter, parseItemFilterType, type ItemFilterType } from '@aliasvault/client/items/ItemFilters';
 import { ITEM_SORT_FIELDS, RECENCY_GROUPS, nextSortOrder, recencyGroupStarts, sortItems, sortOrderParts } from '@aliasvault/client/items/ItemSort';
 import { itemTypeTitleKey } from '@aliasvault/client/items/ItemTypeRegistry';
 import { multiManifestRendering } from '@aliasvault/client/sharing/MultiManifestRendering';
@@ -14,7 +14,7 @@ import React, { useState, useEffect, useCallback, useDeferredValue, useMemo, use
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { MenuHeading, MenuRadioItem, MenuSeparator } from '@/entrypoints/popup/components/ContextMenu';
+import { MenuCheckboxItem, MenuHeading, MenuRadioItem, MenuSeparator } from '@/entrypoints/popup/components/ContextMenu';
 import ConfirmDeleteModal from '@/entrypoints/popup/components/Dialogs/ConfirmDeleteModal';
 import EllipsisMenu from '@/entrypoints/popup/components/EllipsisMenu';
 import DeleteFolderModal from '@/entrypoints/popup/components/Folders/DeleteFolderModal';
@@ -32,7 +32,6 @@ import ItemSelectionBar from '@/entrypoints/popup/components/Items/ItemSelection
 import ItemTypeEmptyState from '@/entrypoints/popup/components/Items/ItemTypeEmptyState';
 import LoadingSpinner from '@/entrypoints/popup/components/LoadingSpinner';
 import ReloadButton from '@/entrypoints/popup/components/ReloadButton';
-import { SelectionMenuItem } from '@/entrypoints/popup/components/SelectionBar';
 import SharedFolderAccessModal from '@/entrypoints/popup/components/Sharing/SharedFolderAccessModal';
 import SharedFolderInvitationModal from '@/entrypoints/popup/components/Sharing/SharedFolderInvitationModal';
 import { useDb } from '@/entrypoints/popup/context/DbContext';
@@ -270,6 +269,14 @@ const ItemsList: React.FC = () => {
       navigate(location.pathname, { replace: true, state: {} });
     }
   }, [resetFilters, location.pathname, navigate]);
+
+  /**
+   * Remove the active filter so all items show again.
+   */
+  const clearFilter = useCallback((): void => {
+    setItemFilterType(ItemFilter.All);
+    localStorage.removeItem(FILTER_STORAGE_KEY);
+  }, []);
 
   /**
    * Handle add new item.
@@ -836,6 +843,25 @@ const ItemsList: React.FC = () => {
   }, [currentFolderRef, items, dbContext?.sqliteClient, sortedItems.length]);
 
   /**
+   * How many items each filter matches in the current folder tree, or in the whole vault at the root.
+   */
+  const filterCounts = useMemo(() => {
+    if (!currentFolderRef || !dbContext?.sqliteClient) {
+      return countItemFilters(items);
+    }
+    return countItemFilters(getItemsInFolderTree(currentFolderRef, items, dbContext.sqliteClient.folders.getAll()));
+  }, [currentFolderRef, items, dbContext?.sqliteClient]);
+
+  /**
+   * Toggle grouping the items into folders, and remember it.
+   */
+  const toggleShowFolders = (): void => {
+    const next = !showFolders;
+    setShowFolders(next);
+    LocalPreferencesService.setShowFolders(next);
+  };
+
+  /**
    * Check if the current folder can have subfolders (not at max depth).
    * At root level (currentFolderId = null), we can always create folders.
    */
@@ -854,7 +880,6 @@ const ItemsList: React.FC = () => {
    * Check if all items are in folders (no items at root level but items exist in folders).
    * This is used to show a helpful message when the user has imported credentials that were all in folders.
    */
-  const hasItems = items.length > 0;
   const hasItemsInFoldersOnly = items.length > 0 && items.every((item: Item) => item.FolderId !== null);
 
   /**
@@ -1031,13 +1056,8 @@ const ItemsList: React.FC = () => {
             count={sortedItems.length}
             titleFolder={filterType === ItemFilter.All && currentFolder && currentFolderName ? { isShared: isSharedFolder(currentFolder, dbContext.sqliteClient?.getPersonalManifestId()) } : undefined}
             activeFilter={filterType}
+            counts={filterCounts}
             recentlyDeletedCount={recentlyDeletedCount}
-            showFoldersToggle={!currentFolderId}
-            showFolders={showFolders}
-            onToggleShowFolders={(next) => {
-              setShowFolders(next);
-              LocalPreferencesService.setShowFolders(next);
-            }}
             onSelectFilter={(newFilter) => {
               setItemFilterType(newFilter);
               storeFilter(newFilter);
@@ -1080,9 +1100,9 @@ const ItemsList: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           <EllipsisMenu id="items-list-menu" label={t('common.moreOptions')}>
-            {hasItems && (
+            {!currentFolderId && (
               <>
-                <SelectionMenuItem isActive={isSelecting} onToggle={() => (isSelecting ? exitSelection() : selection.enter())} />
+                <MenuCheckboxItem id="list-show-folders" checked={showFolders} onClick={toggleShowFolders}>{t('items.filters.showFolders')}</MenuCheckboxItem>
                 <MenuSeparator />
               </>
             )}
@@ -1098,6 +1118,16 @@ const ItemsList: React.FC = () => {
         </div>
       </div>
 
+      {filterType !== ItemFilter.All && (
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <span className="text-sm text-gray-500 dark:text-gray-400">{t('items.home.filteringBy')}</span>
+          <button onClick={clearFilter} title={t('items.clearFilter')} className="inline-flex items-center gap-1 px-2.5 py-1 text-sm bg-primary-100 dark:bg-primary-900/30 hover:bg-primary-200 dark:hover:bg-primary-900/50 text-primary-900 dark:text-primary-300 rounded-lg transition-colors">
+            <span>{getFilterTitle()}</span>
+            <Icon name="x" className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {items.length > 0 ? (
         <div className="mb-4">
           <input
@@ -1112,7 +1142,7 @@ const ItemsList: React.FC = () => {
             aria-expanded={sortedItems.length > 0 || folders.length > 0}
             aria-activedescendant={activeDescendantId}
             aria-autocomplete="list"
-            className="w-full p-2 border dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+            className="w-full p-2 border dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
           />
         </div>
       ) : (
@@ -1178,11 +1208,8 @@ const ItemsList: React.FC = () => {
                 )}
                 {filterType !== ItemFilter.All && (
                   <button
-                    onClick={() => {
-                      setItemFilterType(ItemFilter.All);
-                      localStorage.removeItem(FILTER_STORAGE_KEY);
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-sm bg-primary-100 dark:bg-primary-900/30 hover:bg-primary-200 dark:hover:bg-primary-900/50 text-primary-700 dark:text-primary-300 rounded-lg transition-colors"
+                    onClick={clearFilter}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-sm bg-primary-100 dark:bg-primary-900/30 hover:bg-primary-200 dark:hover:bg-primary-900/50 text-primary-900 dark:text-primary-300 rounded-lg transition-colors"
                   >
                     <Icon name="x" className="w-4 h-4" />
                     {t('items.clearFilter')}
@@ -1334,11 +1361,8 @@ const ItemsList: React.FC = () => {
                 )}
                 {filterType !== ItemFilter.All && (
                   <button
-                    onClick={() => {
-                      setItemFilterType(ItemFilter.All);
-                      localStorage.removeItem(FILTER_STORAGE_KEY);
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-sm bg-primary-100 dark:bg-primary-900/30 hover:bg-primary-200 dark:hover:bg-primary-900/50 text-primary-700 dark:text-primary-300 rounded-lg transition-colors"
+                    onClick={clearFilter}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-sm bg-primary-100 dark:bg-primary-900/30 hover:bg-primary-200 dark:hover:bg-primary-900/50 text-primary-900 dark:text-primary-300 rounded-lg transition-colors"
                   >
                     <Icon name="x" className="w-4 h-4" />
                     {t('items.clearFilter')}

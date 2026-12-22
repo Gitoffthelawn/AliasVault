@@ -1,4 +1,4 @@
-import { logoSourceTranslationKey } from '@aliasvault/client/items/ItemLogoView';
+import { DEFAULT_BUILTIN_LOGO_KEY, logoSourceTranslationKey } from '@aliasvault/client/items/ItemLogoView';
 import { getAllBuiltinLogoKeys } from '@aliasvault/models/icons';
 import { LogoKinds } from '@aliasvault/models/vault';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -11,8 +11,7 @@ import { HapticsUtility } from '@/utils/HapticsUtility';
 
 import { useColors } from '@/hooks/useColorScheme';
 
-import { ModalWrapper } from '@/components/common/ModalWrapper';
-import { builtinLogoComponents } from '@/components/items/BuiltinLogoComponents';
+import { TaskSheet, taskSheetRaisedColor } from '@/components/common/TaskSheet';
 import { ItemIcon } from '@/components/items/ItemIcon';
 
 import type { ItemLogo, LogoSelection } from '@aliasvault/models/vault';
@@ -30,7 +29,7 @@ type LogoPickerModalProps = {
 const COLUMNS = 4;
 
 /**
- * Lets the user change an item's icon.
+ * Lets the user change an item's icon, in a full task sheet.
  */
 export const LogoPickerModal: React.FC<LogoPickerModalProps> = ({ isOpen, onClose, item, currentLogo, websiteSource, onSelect, onFetchFromWebsite }) => {
   const { t } = useTranslation();
@@ -56,24 +55,12 @@ export const LogoPickerModal: React.FC<LogoPickerModalProps> = ({ isOpen, onClos
     return logo?.Kind === LogoKinds.Builtin ? t(`items.logo.builtin.${logo.Source}`) : t(logoSourceTranslationKey(logo), { domain: logo?.Source });
   };
 
+  const raisedColor = taskSheetRaisedColor(colors);
+
   const styles = StyleSheet.create({
-    header: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      marginBottom: 12,
-    },
-    title: {
-      color: colors.text,
-      fontSize: 18,
-      fontWeight: '600',
-    },
-    closeButton: {
-      padding: 4,
-    },
     currentRow: {
       alignItems: 'center',
-      backgroundColor: colors.modalSurfaceRaised,
+      backgroundColor: raisedColor,
       borderColor: colors.accentBorder,
       borderRadius: 10,
       borderWidth: 1,
@@ -85,7 +72,7 @@ export const LogoPickerModal: React.FC<LogoPickerModalProps> = ({ isOpen, onClos
     },
     previewIconFrame: {
       alignItems: 'center',
-      backgroundColor: colors.modalSurface,
+      backgroundColor: colors.background,
       borderRadius: 8,
       height: 44,
       justifyContent: 'center',
@@ -127,7 +114,7 @@ export const LogoPickerModal: React.FC<LogoPickerModalProps> = ({ isOpen, onClos
     },
     tile: {
       alignItems: 'center',
-      backgroundColor: colors.modalSurfaceRaised,
+      backgroundColor: raisedColor,
       borderColor: colors.accentBorder,
       borderRadius: 10,
       borderWidth: 1,
@@ -135,6 +122,10 @@ export const LogoPickerModal: React.FC<LogoPickerModalProps> = ({ isOpen, onClos
       minHeight: 76,
       paddingHorizontal: 4,
       paddingVertical: 8,
+    },
+    tileIcon: {
+      height: 32,
+      width: 32,
     },
     tileLabel: {
       color: colors.textMuted,
@@ -144,7 +135,7 @@ export const LogoPickerModal: React.FC<LogoPickerModalProps> = ({ isOpen, onClos
     },
     fetchButton: {
       alignItems: 'center',
-      backgroundColor: colors.modalSurfaceRaised,
+      backgroundColor: raisedColor,
       borderColor: colors.accentBorder,
       borderRadius: 10,
       borderWidth: 1,
@@ -168,14 +159,7 @@ export const LogoPickerModal: React.FC<LogoPickerModalProps> = ({ isOpen, onClos
   });
 
   return (
-    <ModalWrapper isOpen={isOpen} onClose={onClose} showHeaderBorder={false} showFooterBorder={false} closeOnBackdropPress scrollable maxScrollHeight={560}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{t('items.logo.chooseLogo')}</Text>
-        <TouchableOpacity style={styles.closeButton} onPress={onClose} hitSlop={8}>
-          <MaterialIcons name="close" size={24} color={colors.textMuted} />
-        </TouchableOpacity>
-      </View>
-
+    <TaskSheet isOpen={isOpen} onClose={onClose} title={t('items.logo.chooseLogo')} scrollable testID="logo-picker-sheet">
       {/* What the item shows now; a tap below replaces it once the item is saved. */}
       <View style={styles.currentRow}>
         <View style={styles.previewIconFrame}>
@@ -189,25 +173,23 @@ export const LogoPickerModal: React.FC<LogoPickerModalProps> = ({ isOpen, onClos
 
       <Text style={styles.sectionLabel}>{t('items.logo.builtinLogos')}</Text>
       <View style={styles.grid}>
-        {getAllBuiltinLogoKeys().map(key => {
-          const Icon = builtinLogoComponents[key];
-          return (
-            <View key={key} style={styles.cell}>
-              <TouchableOpacity
-                style={styles.tile}
-                onPress={() => choose({ Kind: LogoKinds.Builtin, Source: key })}
-                accessibilityRole="button"
-                accessibilityLabel={t(`items.logo.builtin.${key}`)}
-                testID={`logo-builtin-${key}`}
-              >
-                <Icon width={32} height={32} />
-                <Text style={styles.tileLabel} numberOfLines={1}>
-                  {t(`items.logo.builtin.${key}`)}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          );
-        })}
+        {/* The first tile is the item type's own icon. */}
+        {[DEFAULT_BUILTIN_LOGO_KEY, ...getAllBuiltinLogoKeys()].map(key => (
+          <View key={key} style={styles.cell}>
+            <TouchableOpacity
+              style={styles.tile}
+              onPress={() => choose({ Kind: LogoKinds.Builtin, Source: key })}
+              accessibilityRole="button"
+              accessibilityLabel={t(`items.logo.builtin.${key}`)}
+              testID={`logo-builtin-${key}`}
+            >
+              <ItemIcon item={{ ...item, LogoInfo: { Id: '', Kind: LogoKinds.Builtin, Source: key } }} style={styles.tileIcon} />
+              <Text style={styles.tileLabel} numberOfLines={1}>
+                {t(`items.logo.builtin.${key}`)}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ))}
       </View>
 
       {/* Only offered when the URL field contains a valid value. */}
@@ -223,7 +205,7 @@ export const LogoPickerModal: React.FC<LogoPickerModalProps> = ({ isOpen, onClos
           <MaterialIcons name="chevron-right" size={22} color={colors.textMuted} />
         </TouchableOpacity>
       )}
-    </ModalWrapper>
+    </TaskSheet>
   );
 };
 

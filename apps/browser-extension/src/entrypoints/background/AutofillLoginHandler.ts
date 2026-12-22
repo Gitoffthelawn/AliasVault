@@ -3,11 +3,12 @@ import { isSameItem, scopedKey, type ItemRef } from '@aliasvault/client/database
 import { applySearchFilter } from '@aliasvault/client/items/ItemFilters';
 import { getItemTypeIcon } from '@aliasvault/client/items/ItemTypeRegistry';
 import { generateTotpCode } from '@aliasvault/client/items/TotpUtility';
+import { getOrCreateDeviceId } from '@aliasvault/client/platform/DeviceId';
 import { filterItems, AutofillMatchingMode, extractRootDomain } from '@aliasvault/client/rust/RustCore';
 import { FieldKey, getFieldValue, getFieldValues, itemToCredential, itemTypeSupportsLoginAutofill, ItemTypes, normalizeTotpPeriod, type Credential, type Item } from '@aliasvault/models/vault';
 
 import { askAutofillSafetyCheck } from '@/entrypoints/background/AutofillSafetyCheckHandler';
-import { addPageUrlToItem, createVaultSqliteClient, handleGetEncryptionKey, handleRecordItemUsage, itemLogoSrc } from '@/entrypoints/background/VaultMessageHandler';
+import { addPageUrlToItem, createVaultSqliteClient, handleGetEncryptionKey, handleRecordItemUsage, hasLoginCredentials, itemLogoSrc } from '@/entrypoints/background/VaultMessageHandler';
 
 import { logFailure } from '@/utils/Diagnostics';
 import { LocalPreferencesService } from '@/utils/LocalPreferencesService';
@@ -48,10 +49,7 @@ function toAutofillSummary(item: Item): AutofillItemSummary {
  * Whether an item has a login autofill type and carries a username, email or password, so it can fill a login form.
  */
 function canFillLoginForm(item: Item): boolean {
-  if (!itemTypeSupportsLoginAutofill(item.ItemType)) {
-    return false;
-  }
-  return [FieldKey.LoginUsername, FieldKey.LoginEmail, FieldKey.LoginPassword].some((key) => (getFieldValue(item, key) ?? '').trim() !== '');
+  return itemTypeSupportsLoginAutofill(item.ItemType) && hasLoginCredentials(item);
 }
 
 /**
@@ -231,7 +229,7 @@ export async function handleGetFilteredItems(
     }
 
     const sqliteClient = await createVaultSqliteClient();
-    const allItems = sqliteClient.items.getAll().filter(canFillLoginForm).filter((item) => !message.onlyAliases || item.ItemType === ItemTypes.Alias);
+    const allItems = sqliteClient.items.getAllForAutofill(await getOrCreateDeviceId()).filter(canFillLoginForm).filter((item) => !message.onlyAliases || item.ItemType === ItemTypes.Alias);
     const filteredItems = await filterItemsByUrl(allItems.filter(isSuggested), sender.pageUrl, message.pageTitle, message.matchingMode);
 
     // Prioritize recently selected item for multi-step login flows (opt-in only)
@@ -340,7 +338,7 @@ export async function handleGetItemsWithTotp(
     }
 
     const sqliteClient = await createVaultSqliteClient();
-    const allItems = sqliteClient.items.getAll();
+    const allItems = sqliteClient.items.getAllForAutofill(await getOrCreateDeviceId());
 
     // Filter to only items with TOTP codes
     const itemsWithTotp = allItems.filter((item: Item) => item.HasTotp === true);

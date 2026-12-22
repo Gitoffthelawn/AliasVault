@@ -1,9 +1,9 @@
 import { scopedKey } from '@aliasvault/client/database/ItemRef';
 import { CredentialSortOrder } from '@aliasvault/client/database/repositories/SettingsRepository';
 import { selectedItemKey, toSelectedItem, type SelectedItem } from '@aliasvault/client/items/BulkItemActions';
-import { canHaveSubfolders, compareFolderNames, getDescendantFolderIds, getFolderPath, isItemInFolder, isSharedFolder } from '@aliasvault/client/items/FolderUtils';
+import { canHaveSubfolders, compareFolderNames, getDescendantFolderIds, getFolderPath, getItemsInFolderTree, isItemInFolder, isSharedFolder } from '@aliasvault/client/items/FolderUtils';
 import { ITEM_DRAG_POINTER } from '@aliasvault/client/items/ItemDrag';
-import { ItemFilter, applyTypeFilter, isItemTypeFilter, type ItemFilterType, parseItemFilterType } from '@aliasvault/client/items/ItemFilters';
+import { ItemFilter, applyTypeFilter, countItemFilters, isItemTypeFilter, type ItemFilterType, parseItemFilterType } from '@aliasvault/client/items/ItemFilters';
 import { ITEM_SORT_FIELDS, RECENCY_GROUPS, nextSortOrder, recencyGroupStarts, sortItemEntries, sortOrderParts, toSortOrder, type ItemSortField } from '@aliasvault/client/items/ItemSort';
 import { PRIMARY_ITEM_TYPES, itemTypeTitleKey } from '@aliasvault/client/items/ItemTypeRegistry';
 import { multiManifestRendering } from '@aliasvault/client/sharing/MultiManifestRendering';
@@ -26,14 +26,13 @@ import ItemTypeEmptyState from '@/components/items/ItemTypeEmptyState';
 import LoadingIndicator from '@/components/loading/LoadingIndicator';
 import type { BreadcrumbItem } from '@/components/shared/Breadcrumb';
 import Button from '@/components/shared/Button';
-import { MenuHeading, MenuRadioItem, MenuSeparator } from '@/components/shared/ContextMenu';
+import { MenuCheckboxItem, MenuHeading, MenuRadioItem, MenuSeparator } from '@/components/shared/ContextMenu';
 import EllipsisMenu from '@/components/shared/EllipsisMenu';
 import Icon from '@/components/shared/Icon';
 import LinkButton from '@/components/shared/LinkButton';
 import PageContent from '@/components/shared/PageContent';
 import PageHeader from '@/components/shared/PageHeader';
 import RefreshButton from '@/components/shared/RefreshButton';
-import { SelectionMenuItem } from '@/components/shared/SelectionBar';
 import type { SortDirection } from '@/components/shared/SortableTable';
 import SharedFolderAccessModal from '@/components/sharing/SharedFolderAccessModal';
 import SharedFolderInvitationModal from '@/components/sharing/SharedFolderInvitationModal';
@@ -56,6 +55,7 @@ import { createItemRoute, folderRoute } from '@/utils/ItemRoute';
 import { getLocalPreferenceJson, setLocalPreferenceJson } from '@/utils/LocalPreferences';
 import { unwrapSharingResult } from '@/utils/SharingErrors';
 import { LocalPreferenceKeys } from '@/utils/StorageKeys';
+import { needsWelcomeTutorial } from '@/utils/WelcomeTutorial';
 import { vaultStore } from '@/vault/VaultStore';
 
 import type { Folder, FolderRef } from '@aliasvault/client/database/repositories/FolderRepository';
@@ -164,7 +164,7 @@ const ItemsHome: React.FC = () => {
     setVisibleItemCount(BATCH_SIZE);
     try {
       const vaultItems: Item[] = client.items.getAll();
-      if (vaultItems.length === 0 && !folderRef && client.settings.getSetting('TutorialDone', 'False').toLowerCase() !== 'true') {
+      if (vaultItems.length === 0 && !folderRef && needsWelcomeTutorial(client)) {
         navigate('/welcome');
         return;
       }
@@ -338,6 +338,14 @@ const ItemsHome: React.FC = () => {
     const folderIds = new Set([folderRef.Id, ...getDescendantFolderIds(folderRef, allFolders)]);
     return items.filter(e => e.manifestId === folderRef.ManifestId && e.folderId !== null && folderIds.has(e.folderId)).length;
   }, [folderRef, allFolders, items, filteredAndSortedItems.length]);
+
+  /**
+   * How many items each filter matches in the current folder tree, or in the whole vault at the root.
+   */
+  const filterCounts = useMemo(() => {
+    const allItems = items.map(e => e.item);
+    return countItemFilters(folderRef ? getItemsInFolderTree(folderRef, allItems, allFolders) : allItems);
+  }, [folderRef, allFolders, items]);
 
   /**
    * Breadcrumbs for the folder hierarchy (the last folder is the current page).
@@ -590,6 +598,7 @@ const ItemsHome: React.FC = () => {
     <>
       <PageHeader
         breadcrumbItems={breadcrumbItems}
+        homeUrl={buildItemsUrl(null, filterType)}
         title={getFilterTitle()}
         description={t('items.home.pageDescription')}
         titleActions={(
@@ -598,12 +607,10 @@ const ItemsHome: React.FC = () => {
             count={totalFilteredItems}
             titleFolder={filterType === ItemFilter.All && currentFolder && currentFolderName ? { isShared: isSharedFolder(currentFolder, dbContext.sqliteClient?.getPersonalManifestId()) } : undefined}
             activeFilter={filterType}
+            counts={filterCounts}
             recentlyDeletedCount={recentlyDeletedCount}
-            showFoldersToggle={!isInFolder}
-            showFolders={showFolders}
             onSelectFilter={setFilter}
             onSelectRecentlyDeleted={() => navigate('/items/recently-deleted')}
-            onToggleShowFolders={toggleShowFolders}
             titleActions={isInFolder ? (
               <>
                 {canShareCurrent && (
@@ -627,9 +634,9 @@ const ItemsHome: React.FC = () => {
         customActions={(
           <>
             <EllipsisMenu id="items-list-menu" label={t('common.moreOptions')}>
-              {(selectableItems.length > 0 || selection.isActive) && (
+              {!isInFolder && (
                 <>
-                  <SelectionMenuItem isActive={selection.isActive} onToggle={() => (selection.isActive ? selection.exit() : selection.enter())} />
+                  <MenuCheckboxItem id="list-show-folders" checked={showFolders} onClick={toggleShowFolders}>{t('items.filters.showFolders')}</MenuCheckboxItem>
                   <MenuSeparator />
                 </>
               )}

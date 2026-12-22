@@ -26,12 +26,13 @@ interface ListMenuProps {
   onSelect?: (order: CredentialSortOrder) => void;
   onClose: () => void;
   topOffset?: number;
-  selection?: { isActive: boolean; onToggle: () => void };
+  onStartSelection?: () => void;
+  showFolders?: { isOn: boolean; onToggle: () => void };
   actions?: ListMenuAction[];
 }
 
 /**
- * The ellipsis menu of a list: selection mode and, for items, the sort options.
+ * The ellipsis menu of a list.
  */
 export function ListMenu({
   visible,
@@ -39,7 +40,8 @@ export function ListMenu({
   onSelect,
   onClose,
   topOffset,
-  selection,
+  onStartSelection,
+  showFolders,
   actions,
 }: ListMenuProps): React.ReactNode {
   const { t } = useTranslation();
@@ -81,20 +83,36 @@ export function ListMenu({
 
   return (
     <DropdownMenu onClose={onClose} top={topOffset} align="end">
-      {selection && (
+      {onStartSelection && (
         <>
           <TouchableOpacity
             style={styles.menuItem}
             onPress={() => {
               onClose();
-              selection.onToggle();
+              onStartSelection();
             }}
             testID="list-select"
           >
-            <MaterialIcons name={selection.isActive ? 'check-box-outline-blank' : 'check-box'} size={18} color={colors.text} style={styles.menuItemIcon} />
-            <ThemedText style={styles.menuItemText}>
-              {selection.isActive ? t('common.selection.disable') : t('common.selection.enable')}
-            </ThemedText>
+            <MaterialIcons name="check-circle-outline" size={18} color={colors.text} style={styles.menuItemIcon} />
+            <ThemedText style={styles.menuItemText}>{t('common.select')}</ThemedText>
+          </TouchableOpacity>
+          {(showFolders || onSelect) && <View style={styles.separator} />}
+        </>
+      )}
+      {showFolders && (
+        <>
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => {
+              onClose();
+              showFolders.onToggle();
+            }}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: showFolders.isOn }}
+            testID="list-show-folders"
+          >
+            {showFolders.isOn ? <MaterialIcons name="check" size={18} color={colors.primary} style={styles.menuItemIcon} /> : <View style={styles.menuItemIcon} />}
+            <ThemedText style={[styles.menuItemText, showFolders.isOn && styles.menuItemTextActive]}>{t('items.filters.showFolders')}</ThemedText>
           </TouchableOpacity>
           {onSelect && <View style={styles.separator} />}
         </>
@@ -130,7 +148,7 @@ export function ListMenu({
           )}
         </TouchableOpacity>
       ))}
-      {actions && actions.length > 0 && (selection || onSelect) && <View style={styles.separator} />}
+      {actions && actions.length > 0 && (onStartSelection || showFolders || onSelect) && <View style={styles.separator} />}
       {actions?.map((action) => (
         <TouchableOpacity
           key={action.label}

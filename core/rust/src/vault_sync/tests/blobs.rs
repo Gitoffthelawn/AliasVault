@@ -40,18 +40,18 @@ enum NotLoaded {
 /// A device that pulled `vault_with_blobs` while none of its blobs loaded.
 fn synced_without_blobs(how: NotLoaded) -> Synced {
     let vek = crypto::aes_gcm::generate_key();
-    let salt = vault_codec::generate_manifest_salt();
+    let blob_ref_key = vault_codec::generate_blob_ref_key();
     let db = open_schema_db();
     vault_with_blobs(&db);
     let server = FakeServer::new();
     match how {
         NotLoaded::Withheld => {
-            server.borrow_mut().publish(&db, &vek, &salt, 7);
+            server.borrow_mut().publish(&db, &vek, &blob_ref_key, 7);
             server.borrow_mut().faults.withhold_blobs = true;
         }
-        NotLoaded::Undecryptable => server.borrow_mut().publish_with_blob_key(&db, &vek, &salt, 7, &crypto::aes_gcm::generate_key()),
+        NotLoaded::Undecryptable => server.borrow_mut().publish_with_blob_key(&db, &vek, &blob_ref_key, 7, &crypto::aes_gcm::generate_key()),
         NotLoaded::Forged => {
-            server.borrow_mut().publish(&db, &vek, &salt, 7);
+            server.borrow_mut().publish(&db, &vek, &blob_ref_key, 7);
             for (hash, stored) in server.borrow_mut().blobs.get_mut(PERSONAL_MANIFEST_ID).unwrap().iter_mut() {
                 let forged = blob_keys::encrypt_blob(&[0xee; 16], &vek, PERSONAL_MANIFEST_ID, hash).unwrap();
                 stored["encryptedDataBase64"] = json!(crate::common::encoding::base64_encode(&forged.encrypted_data));
@@ -65,7 +65,7 @@ fn synced_without_blobs(how: NotLoaded) -> Synced {
     assert_eq!(host.item_names(), vec!["Server item"]);
     let not_loaded = query(&host.local, "SELECT Id FROM Attachments WHERE IsDeleted = 0 AND Blob IS NULL AND BlobHash IS NOT NULL", &[]).unwrap();
     assert_eq!(not_loaded.len(), 1, "the attachment row is there, not loaded, and knows its blob");
-    Synced { server, host, db, vek: vek.to_string(), salt }
+    Synced { server, host, db, vek: vek.to_string(), blob_ref_key }
 }
 
 #[test]
@@ -83,10 +83,10 @@ fn pushed_blobs_are_encrypted_under_their_own_key_and_stored_with_their_manifest
     let result = s.host.sync();
 
     assert_eq!(result["success"], true, "{}", result);
-    let missing_checks = s.host.requests_to("Vault/blobs/missing");
+    let missing_checks = s.host.requests_to("vault/blobs/missing");
     assert_eq!(missing_checks.len(), 1);
     assert_eq!(missing_checks[0].body.as_ref().unwrap()["manifestId"], PERSONAL_MANIFEST_ID);
-    let uploads = s.host.requests_to("Vault/blobs");
+    let uploads = s.host.requests_to("vault/blobs");
     assert_eq!(uploads.len(), 1);
     let upload = uploads[0].body.as_ref().unwrap();
     assert_eq!(upload["manifestId"], PERSONAL_MANIFEST_ID);
@@ -96,7 +96,7 @@ fn pushed_blobs_are_encrypted_under_their_own_key_and_stored_with_their_manifest
 
     // The uploaded blob opens through its own key at its own address (the key scheme itself is `blob_keys`' to test).
     let uploaded: blob_keys::EncryptedBlob = serde_json::from_value(upload["blobs"][0].clone()).unwrap();
-    assert_eq!(blob_keys::decrypt_blob(&uploaded, &s.vek, PERSONAL_MANIFEST_ID, &s.salt, hash).unwrap(), vec![1u8, 2, 3, 4]);
+    assert_eq!(blob_keys::decrypt_blob(&uploaded, &s.vek, PERSONAL_MANIFEST_ID, &secrecy::SecretString::from(s.blob_ref_key.as_str()), hash).unwrap(), vec![1u8, 2, 3, 4]);
     s.server.borrow().assert_converged(&s.host);
 }
 
@@ -112,7 +112,7 @@ fn the_missing_blob_check_stays_within_the_servers_hash_cap() {
     let result = s.host.sync();
 
     assert_eq!(result["success"], true, "{}", result);
-    let checks: Vec<usize> = s.host.requests_to("Vault/blobs/missing").iter().map(|r| r.body.as_ref().unwrap()["hashes"].as_array().unwrap().len()).collect();
+    let checks: Vec<usize> = s.host.requests_to("vault/blobs/missing").iter().map(|r| r.body.as_ref().unwrap()["hashes"].as_array().unwrap().len()).collect();
     assert_eq!(checks, vec![1000, 1]);
     assert_eq!(s.server.borrow().stored_blob_hashes().len(), 1001);
 }
@@ -128,7 +128,7 @@ fn a_blob_that_did_not_load_keeps_its_reference_on_the_next_push() {
 
         assert_eq!(pushed["success"], true, "{:?}: {}", how, pushed);
         assert_eq!(written_hashes(&s.host), server_hashes, "{:?}: a push may not drop the reference to a blob that is not loaded", how);
-        assert!(s.host.requests_to("Vault/blobs").is_empty(), "{:?}: there are no bytes to upload for a blob this device never loaded", how);
+        assert!(s.host.requests_to("vault/blobs").is_empty(), "{:?}: there are no bytes to upload for a blob this device never loaded", how);
         s.server.borrow().assert_converged(&s.host);
     }
 }

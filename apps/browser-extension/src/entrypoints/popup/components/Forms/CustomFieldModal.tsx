@@ -1,7 +1,9 @@
-import { FieldTypes } from '@aliasvault/models/vault';
+import { fieldTypeLabelKey } from '@aliasvault/client/items/FieldTypeLabel';
+import { CUSTOM_FIELD_TYPES, FieldTypes } from '@aliasvault/models/vault';
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import ModalActions, { ModalButton } from '@/entrypoints/popup/components/Dialogs/ModalActions';
 import ModalWrapper from '@/entrypoints/popup/components/Dialogs/ModalWrapper';
 
 import type { FieldType } from '@aliasvault/models/vault';
@@ -10,6 +12,8 @@ type CustomFieldModalProps = {
   isOpen: boolean;
   /** Existing field values when editing, omitted when adding a new field; with field type Section only the name is asked. */
   initialValues?: { label: string; fieldType: FieldType };
+  /** Whether `initialValues` are those of a new section, which is added instead of saved. */
+  isNew?: boolean;
   onClose: () => void;
   onSubmit: (label: string, fieldType: FieldType) => void;
 };
@@ -20,18 +24,19 @@ type CustomFieldModalProps = {
 const CustomFieldModal: React.FC<CustomFieldModalProps> = ({
   isOpen,
   initialValues,
+  isNew = false,
   onClose,
   onSubmit
 }) => {
   const { t } = useTranslation();
-  const isEditMode = initialValues !== undefined;
+  const isEditMode = initialValues !== undefined && !isNew;
   const isSection = initialValues?.fieldType === FieldTypes.Section;
   const [label, setLabel] = useState('');
   const [fieldType, setFieldType] = useState<FieldType>(FieldTypes.Text);
   const inputRef = useRef<HTMLInputElement>(null);
   // The label to select once the input shows it after the modal opens.
   const selectLabelRef = useRef<string | null>(null);
-  const title = isSection ? t('itemTypes.editSection') : (isEditMode ? t('itemTypes.editCustomField') : t('itemTypes.addCustomField'));
+  const title = t(isSection ? (isEditMode ? 'itemTypes.editSection' : 'itemTypes.addSection') : (isEditMode ? 'itemTypes.editCustomField' : 'itemTypes.addCustomField'));
 
   /**
    * Reset the form to the field being edited (or to defaults) whenever the modal opens.
@@ -81,23 +86,10 @@ const CustomFieldModal: React.FC<CustomFieldModalProps> = ({
       onClose={onClose}
       title={title}
       footer={
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={!label.trim()}
-            className="flex-1 px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isEditMode ? t('common.save') : t('common.add')}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
-          >
-            {t('common.cancel')}
-          </button>
-        </div>
+        <ModalActions>
+          <ModalButton variant="secondary" onClick={onClose}>{t('common.cancel')}</ModalButton>
+          <ModalButton onClick={handleSubmit} disabled={!label.trim()}>{isEditMode ? t('common.save') : t('common.add')}</ModalButton>
+        </ModalActions>
       }
     >
       <div className="space-y-4">
@@ -126,16 +118,7 @@ const CustomFieldModal: React.FC<CustomFieldModalProps> = ({
             onChange={(e) => setFieldType(e.target.value as FieldType)}
             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:text-white"
           >
-            <option value={FieldTypes.Text}>{t('itemTypes.fieldTypes.text')}</option>
-            <option value={FieldTypes.Password}>{t('itemTypes.fieldTypes.password')}</option>
-            <option value={FieldTypes.Hidden}>{t('itemTypes.fieldTypes.hiddenMasked')}</option>
-            <option value={FieldTypes.TextArea}>{t('itemTypes.fieldTypes.textArea')}</option>
-            <option value={FieldTypes.URL}>{t('itemTypes.fieldTypes.url')}</option>
-            <option value={FieldTypes.Email}>{t('itemTypes.fieldTypes.email')}</option>
-            <option value={FieldTypes.Phone}>{t('itemTypes.fieldTypes.phone')}</option>
-            <option value={FieldTypes.Number}>{t('itemTypes.fieldTypes.number')}</option>
-            <option value={FieldTypes.Date}>{t('itemTypes.fieldTypes.date')}</option>
-            <option value={FieldTypes.Checkbox}>{t('itemTypes.fieldTypes.checkbox')}</option>
+            {CUSTOM_FIELD_TYPES.map(type => <option key={type} value={type}>{t(fieldTypeLabelKey(type))}</option>)}
           </select>
         </div>}
       </div>

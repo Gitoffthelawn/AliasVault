@@ -2,6 +2,7 @@ import { apiErrorCodeOf } from '@aliasvault/client/api/errors/ApiRequestError';
 import { isServerUnreachable } from '@aliasvault/client/api/errors/ExpectedFailure';
 import { decryptEmailList } from '@aliasvault/client/email/EmailDecryption';
 import { deleteEmails } from '@aliasvault/client/email/EmailDeletion';
+import { hasPrivateEmailAddress } from '@aliasvault/client/email/PrivateEmailAddresses';
 import { getPlatform } from '@aliasvault/client/platform';
 import { hasUnsyncedUserChanges } from '@aliasvault/client/sync/VaultDirtyState';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,13 +14,12 @@ import EmailPreview from '@/components/email/EmailPreview';
 import EmailPreviewSkeleton from '@/components/email/EmailPreviewSkeleton';
 import EmailRow, { type MailListEntry } from '@/components/email/EmailRow';
 import EmailRowSkeleton from '@/components/email/EmailRowSkeleton';
-import EllipsisMenu from '@/components/shared/EllipsisMenu';
 import Icon from '@/components/shared/Icon';
 import PageContent from '@/components/shared/PageContent';
 import PageHeader from '@/components/shared/PageHeader';
 import RefreshButton from '@/components/shared/RefreshButton';
 import ResponsivePaginator from '@/components/shared/ResponsivePaginator';
-import SelectionBar, { SelectionBarButton, SelectionMenuItem } from '@/components/shared/SelectionBar';
+import SelectionBar, { SelectionBarButton } from '@/components/shared/SelectionBar';
 import Text from '@/components/shared/Text';
 import { useConfirmModal } from '@/context/ConfirmModalContext';
 import { useDb } from '@/context/DbContext';
@@ -100,16 +100,13 @@ const EmailsHome: React.FC = () => {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
   /**
-   * Get the list of private email alias addresses in the vault, used to show the empty state.
+   * Whether the vault has a private email address, which decides the empty state.
    */
-  const getEmailClaimList = useCallback(async (): Promise<string[]> => {
+  const getHasPrivateEmailAddress = useCallback(async (): Promise<boolean> => {
     const routable = dbContext.sqliteClient?.items.getRoutableEmailAddresses() ?? [];
-    const storedDomains = await getPlatform().storage.get<string[]>(StorageKeys.PRIVATE_EMAIL_DOMAINS);
-    const privateDomains = (storedDomains ?? []).filter(d => d.trim().length > 0);
-    if (privateDomains.length === 0) {
-      return [];
-    }
-    return routable.filter(address => privateDomains.some(domain => address.toLowerCase().endsWith(`@${domain.toLowerCase()}`)));
+    const storage = getPlatform().storage;
+    const [privateDomains, hiddenPrivateDomains] = await Promise.all([storage.get<string[]>(StorageKeys.PRIVATE_EMAIL_DOMAINS), storage.get<string[]>(StorageKeys.HIDDEN_PRIVATE_EMAIL_DOMAINS)]);
+    return hasPrivateEmailAddress(routable, [...(privateDomains ?? []), ...(hiddenPrivateDomains ?? [])]);
   }, [dbContext.sqliteClient]);
 
   /**
@@ -136,7 +133,7 @@ const EmailsHome: React.FC = () => {
     }
 
     try {
-      const data = await webApi.get<InboxResponse>(`EmailBox?page=${page}&pageSize=${pageSize}`);
+      const data = await webApi.get<InboxResponse>(`emailbox?page=${page}&pageSize=${pageSize}`);
       const encryptionKeys = dbContext.sqliteClient.encryptionKeys.getAll();
       const decrypted: MailboxEmail[] = await decryptEmailList(data.mails, data.publicKeys, encryptionKeys);
       const lookup = getItemLookup();
@@ -195,8 +192,7 @@ const EmailsHome: React.FC = () => {
     }
 
     const targetPage = preserveCurrentPage ? page : 1;
-    const emailClaimList = await getEmailClaimList();
-    if (emailClaimList.length === 0) {
+    if (!await getHasPrivateEmailAddress()) {
       setNoEmailClaims(true);
       setIsLoading(false);
       return;
@@ -213,7 +209,7 @@ const EmailsHome: React.FC = () => {
       }
     }
     setIsLoading(false);
-  }, [dbContext, getEmailClaimList, loadEmailsFromServer, setIsLoading, exitSelection]);
+  }, [dbContext, getHasPrivateEmailAddress, loadEmailsFromServer, setIsLoading, exitSelection]);
 
   useEffect(() => {
     void refreshData();
@@ -468,11 +464,6 @@ const EmailsHome: React.FC = () => {
             {currentPage === 1 && (
               <div className="w-3 h-3 mr-2 rounded-full bg-primary-300 border-2 border-primary-100 animate-pulse" title={t('emails.home.autoRefreshEnabledTooltip')}></div>
             )}
-            {(emailList.length > 0 || selection.isActive) && (
-              <EllipsisMenu id="emails-list-menu" label={t('common.moreOptions')}>
-                <SelectionMenuItem isActive={selection.isActive} onToggle={() => (selection.isActive ? exitSelection() : selection.enter())} />
-              </EllipsisMenu>
-            )}
             <RefreshButton onClick={onRefreshClick} buttonText={t('common.refresh')} />
           </>
         )} />
@@ -521,7 +512,7 @@ const EmailsHome: React.FC = () => {
                 <ul className="divide-y divide-gray-200 dark:divide-gray-600">
                   {emailList.length === 0 ? (
                     <li className="p-4 text-center text-gray-500 dark:text-gray-300">
-                      {t('emails.home.noEmailsReceivedMessage')}
+                      {t('emails.home.noPrivateEmailsReceivedMessage')}
                     </li>
                   ) : renderRows(emailId => void openEmailModal(emailId), false)}
                 </ul>
@@ -532,7 +523,7 @@ const EmailsHome: React.FC = () => {
               {emailList.length === 0 ? (
                 <div className="w-full bg-white border rounded-lg dark:bg-gray-800 dark:border-gray-700 overflow-hidden">
                   <div className="p-4 text-center text-gray-500 dark:text-gray-300">
-                    {t('emails.home.noEmailsReceivedMessage')}
+                    {t('emails.home.noPrivateEmailsReceivedMessage')}
                   </div>
                 </div>
               ) : (

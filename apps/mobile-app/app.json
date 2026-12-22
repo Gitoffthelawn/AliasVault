@@ -2,7 +2,7 @@
   "expo": {
     "name": "AliasVault",
     "slug": "AliasVault",
-    "version": "0.33.0-alpha",
+    "version": "0.34.0-alpha",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "aliasvault",
@@ -34,7 +34,7 @@
         "react-native-edge-to-edge",
         {
           "android": {
-            "parentTheme": "Default",
+            "parentTheme": "Material3",
             "enforceNavigationBarContrast": false
           }
         }

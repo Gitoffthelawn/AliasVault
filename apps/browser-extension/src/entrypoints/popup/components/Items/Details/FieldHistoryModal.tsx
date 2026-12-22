@@ -107,7 +107,7 @@ const FieldHistoryModal: React.FC<FieldHistoryModalProps> = ({
       onClose={onClose}
       title={t('items.fieldHistory.title', { field: fieldLabel })}
       maxWidth="max-w-2xl"
-      bodyClassName="px-4 pb-4 pt-4 overflow-y-auto max-h-[60vh]"
+      bodyClassName="px-4 pb-4 overflow-y-auto max-h-[60vh]"
     >
       {loading ? (
         <div className="flex items-center justify-center py-8">
@@ -136,17 +136,17 @@ const FieldHistoryModal: React.FC<FieldHistoryModalProps> = ({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => handleDelete(record.Id)}
-                        className="text-xs px-2 py-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 font-medium"
-                      >
-                        {t('common.confirm')}
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => setConfirmDeleteId(null)}
                         className="text-xs px-2 py-1 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
                       >
                         {t('common.cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(record.Id)}
+                        className="text-xs px-2 py-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 font-medium"
+                      >
+                        {t('common.confirm')}
                       </button>
                     </div>
                   ) : (

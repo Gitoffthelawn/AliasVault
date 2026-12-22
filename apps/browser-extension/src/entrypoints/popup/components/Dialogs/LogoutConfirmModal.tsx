@@ -2,6 +2,7 @@ import { hasUnsyncedUserChanges } from '@aliasvault/client/sync/VaultDirtyState'
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import ModalActions, { ModalButton } from '@/entrypoints/popup/components/Dialogs/ModalActions';
 import ModalWrapper from '@/entrypoints/popup/components/Dialogs/ModalWrapper';
 import Icon from '@/entrypoints/popup/components/Icons/Icon';
 
@@ -75,7 +76,6 @@ const LogoutConfirmModal: React.FC<ILogoutConfirmModalProps> = ({
         isOpen={isOpen}
         onClose={onClose}
         maxWidth="max-w-sm"
-        showHeaderBorder={false}
         showCloseButton={false}
         bodyClassName="p-6"
       >
@@ -92,21 +92,10 @@ const LogoutConfirmModal: React.FC<ILogoutConfirmModalProps> = ({
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
           {t('logout.unsyncedChangesWarning')}
         </p>
-        <div className="flex gap-3">
-          <button
-            onClick={onClose}
-            className="flex-1 px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            id="logout-confirm-button"
-            onClick={onConfirm}
-            className="flex-1 px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-md transition-colors"
-          >
-            {t('logout.logoutAnyway')}
-          </button>
-        </div>
+        <ModalActions>
+          <ModalButton variant="secondary" onClick={onClose}>{t('common.cancel')}</ModalButton>
+          <ModalButton id="logout-confirm-button" variant="danger" onClick={onConfirm}>{t('logout.logoutAnyway')}</ModalButton>
+        </ModalActions>
       </ModalWrapper>
     );
   }
@@ -117,7 +106,6 @@ const LogoutConfirmModal: React.FC<ILogoutConfirmModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       maxWidth="max-w-sm"
-      showHeaderBorder={false}
       showCloseButton={false}
       bodyClassName="p-6"
     >
@@ -127,21 +115,10 @@ const LogoutConfirmModal: React.FC<ILogoutConfirmModalProps> = ({
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
         {t('auth.logoutConfirm')}
       </p>
-      <div className="flex gap-3">
-        <button
-          onClick={onClose}
-          className="flex-1 px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-900 dark:text-white rounded-md transition-colors"
-        >
-          {t('common.cancel')}
-        </button>
-        <button
-          id="logout-confirm-button"
-          onClick={onConfirm}
-          className="flex-1 px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-md transition-colors"
-        >
-          {t('common.logout')}
-        </button>
-      </div>
+      <ModalActions>
+        <ModalButton variant="secondary" onClick={onClose}>{t('common.cancel')}</ModalButton>
+        <ModalButton id="logout-confirm-button" variant="danger" onClick={onConfirm}>{t('common.logout')}</ModalButton>
+      </ModalActions>
     </ModalWrapper>
   );
 };

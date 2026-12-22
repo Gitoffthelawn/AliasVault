@@ -10,8 +10,9 @@ import { FieldCategories, FieldKey, getFieldValue, groupFieldsByCategory } from 
 
 import { useColors } from '@/hooks/useColorScheme';
 
+import { TaskSheet } from '@/components/common/TaskSheet';
 import FieldBlock from '@/components/items/details/FieldBlock';
-import { WifiQrCodeModal } from '@/components/items/details/WifiQrCodeModal';
+import { WifiQrCode } from '@/components/items/details/WifiQrCode';
 import { ThemedText } from '@/components/themed/ThemedText';
 import { ThemedView } from '@/components/themed/ThemedView';
 import { UiIcon } from '@/components/ui/UiIcon';
@@ -124,13 +125,15 @@ export const FieldSectionDetails: React.FC<FieldSectionDetailsProps> = ({ item }
           )}
         </View>
         {section.category === FieldCategories.Wifi && wifiQrCodeText && (
-          <WifiQrCodeModal isOpen={showWifiQrCode} networkName={getFieldValue(item, FieldKey.WifiSsid) ?? ''} qrCodeText={wifiQrCodeText} onClose={() => setShowWifiQrCode(false)} />
+          <TaskSheet isOpen={showWifiQrCode} onClose={() => setShowWifiQrCode(false)} title={getFieldValue(item, FieldKey.WifiSsid) ?? ''} testID="wifi-qr-code-sheet">
+            <WifiQrCode qrCodeText={wifiQrCodeText} />
+          </TaskSheet>
         )}
         {fields.map(field => <FieldBlock key={field.FieldKey} field={field} item={item} />)}
         {sectionPasskeys.map(passkey => (
           <View key={passkey.Id} style={passkeyStyles.container}>
             <View style={passkeyStyles.contentRow}>
-              <MaterialIcons name="vpn-key" size={20} color={colors.textMuted} style={passkeyStyles.icon} />
+              <UiIcon name="user-key-lucide" size={20} color={colors.textMuted} style={passkeyStyles.icon} />
               <View style={passkeyStyles.infoContainer}>
                 <ThemedText style={passkeyStyles.label}>{t('passkeys.passkey')}</ThemedText>
                 {!!passkey.RpId.trim() && (

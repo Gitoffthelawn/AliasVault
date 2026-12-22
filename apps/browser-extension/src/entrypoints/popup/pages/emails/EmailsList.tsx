@@ -1,11 +1,11 @@
 import { isServerUnreachable } from '@aliasvault/client/api/errors/ExpectedFailure';
 import { decryptEmailList } from '@aliasvault/client/email/EmailDecryption';
 import { deleteEmails } from '@aliasvault/client/email/EmailDeletion';
+import { hasPrivateEmailAddress } from '@aliasvault/client/email/PrivateEmailAddresses';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import ConfirmDeleteModal from '@/entrypoints/popup/components/Dialogs/ConfirmDeleteModal';
-import EllipsisMenu from '@/entrypoints/popup/components/EllipsisMenu';
 import EmailCard from '@/entrypoints/popup/components/EmailCard';
 import HeaderButton from '@/entrypoints/popup/components/HeaderButton';
 import { HeaderIconType } from '@/entrypoints/popup/components/Icons/HeaderIcons';
@@ -13,7 +13,7 @@ import Icon from '@/entrypoints/popup/components/Icons/Icon';
 import LoadingSpinner from '@/entrypoints/popup/components/LoadingSpinner';
 import PageTitle from '@/entrypoints/popup/components/PageTitle';
 import ReloadButton from '@/entrypoints/popup/components/ReloadButton';
-import SelectionBar, { SelectionBarButton, SelectionMenuItem } from '@/entrypoints/popup/components/SelectionBar';
+import SelectionBar, { SelectionBarButton } from '@/entrypoints/popup/components/SelectionBar';
 import { useDb } from '@/entrypoints/popup/context/DbContext';
 import { useDateDisplay } from '@/entrypoints/popup/context/DisplayFormatContext';
 import { useHeaderButtons } from '@/entrypoints/popup/context/HeaderButtonsContext';
@@ -53,6 +53,8 @@ const EmailsList: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [totalRecords, setTotalRecords] = useState<number>(0);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  // Whether the vault has a private email address; without one the empty state says how to get one.
+  const [hasPrivateAddress, setHasPrivateAddress] = useState(true);
 
   /**
    * Loading state with minimum duration for more fluid UX.
@@ -89,9 +91,19 @@ const EmailsList: React.FC = () => {
         return;
       }
 
+      // Without the stored email domains the mailbox is asked for anyway.
+      const metadata = await dbContext.getVaultMetadata();
+      const hasAddress = metadata === null || hasPrivateEmailAddress(dbContext.sqliteClient.items.getRoutableEmailAddresses(), [...metadata.privateEmailDomains, ...metadata.hiddenPrivateEmailDomains]);
+      setHasPrivateAddress(hasAddress);
+      if (!hasAddress) {
+        setEmails([]);
+        setTotalRecords(0);
+        return;
+      }
+
       try {
         // The server resolves the mailbox from the caller's active alias claims.
-        const data = await webApi.get<InboxResponse>(`EmailBox?page=1&pageSize=${PAGE_SIZE}`);
+        const data = await webApi.get<InboxResponse>(`emailbox?page=1&pageSize=${PAGE_SIZE}`);
 
         // Decrypt emails locally using private key associated with the email address.
         const encryptionKeys = dbContext.sqliteClient.encryptionKeys.getAll();
@@ -135,7 +147,7 @@ const EmailsList: React.FC = () => {
 
       const nextPage = currentPage + 1;
 
-      const data = await webApi.get<InboxResponse>(`EmailBox?page=${nextPage}&pageSize=${PAGE_SIZE}`);
+      const data = await webApi.get<InboxResponse>(`emailbox?page=${nextPage}&pageSize=${PAGE_SIZE}`);
 
       // Decrypt emails locally
       const encryptionKeys = dbContext.sqliteClient.encryptionKeys.getAll();
@@ -254,7 +266,7 @@ const EmailsList: React.FC = () => {
         {!isLoading && !error && (
           <div className="text-gray-500 dark:text-gray-400 space-y-2">
             <p className="text-sm">
-              {t('emails.emptyMessage')}
+              {hasPrivateAddress ? t('emails.home.noPrivateEmailsReceivedMessage') : t('emails.home.noEmailClaimsMessage')}
             </p>
           </div>
         )}
@@ -269,9 +281,6 @@ const EmailsList: React.FC = () => {
       <div className="flex justify-between items-center mb-4">
         <PageTitle>{t('emails.title')}</PageTitle>
         <div className="flex items-center gap-2">
-          <EllipsisMenu id="emails-list-menu" label={t('common.moreOptions')}>
-            <SelectionMenuItem isActive={selection.isActive} onToggle={() => (selection.isActive ? exitSelection() : selection.enter())} />
-          </EllipsisMenu>
           <ReloadButton onClick={() => loadEmails(true)} />
         </div>
       </div>

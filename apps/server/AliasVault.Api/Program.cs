@@ -11,6 +11,7 @@ using System.Text;
 using System.Text.Json;
 using AliasServerDb;
 using AliasServerDb.Configuration;
+using AliasServerDb.Factories;
 using AliasVault.Api;
 using AliasVault.Api.Filters;
 using AliasVault.Api.Helpers;
@@ -191,6 +192,9 @@ builder.Services.AddControllers(options =>
     });
 builder.Services.AddMemoryCache();
 
+// Report route paths lowercase (e.g. in Swagger), the form clients use; matching stays case-insensitive for older clients.
+builder.Services.AddRouting(options => options.LowercaseUrls = true);
+
 builder.Services.AddApiVersioning(options =>
     {
         options.DefaultApiVersion = new ApiVersion(1, 0);
@@ -207,6 +211,7 @@ builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(c =>
 {
+    c.SwaggerDoc("v2", new OpenApiInfo { Title = "AliasVault API", Version = "v2" });
     c.SwaggerDoc("v1", new OpenApiInfo { Title = "AliasVault API", Version = "v1" });
 
     // Add JWT Authentication
@@ -231,7 +236,11 @@ if (app.Environment.IsDevelopment())
 {
     app.UseDeveloperExceptionPage();
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("v2/swagger.json", "v2");
+        options.SwaggerEndpoint("v1/swagger.json", "v1");
+    });
 }
 
 app.UseCors("CorsPolicy");

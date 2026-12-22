@@ -8,11 +8,13 @@ import AlertMessageError from '@/components/alerts/AlertMessageError';
 import AuthPreferences from '@/components/auth/AuthPreferences';
 import Logo from '@/components/auth/Logo';
 import { CreatingStep, PasswordStep, UsernameStep } from '@/components/auth/setup/SetupSteps';
+import RingLoadingIndicator from '@/components/loading/RingLoadingIndicator';
 import { ButtonLabel } from '@/components/shared/Button';
 import Icon from '@/components/shared/Icon';
 import { getAppConfig } from '@/config/AppConfig';
 import { useWebApi } from '@/context/WebApiContext';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { usePublicStatus } from '@/hooks/usePublicStatus';
 
 /** The wizard steps, in order. */
 const STEPS = ['username', 'password', 'creating'] as const;
@@ -27,14 +29,15 @@ const Setup: React.FC = () => {
   const navigate = useNavigate();
   const webApi = useWebApi();
   const [searchParams] = useSearchParams();
-  const requiresInvite = !getAppConfig().publicRegistrationEnabled;
-  const inviteCode = requiresInvite ? (searchParams.get('invite') ?? '').trim() : '';
+  const { status: publicStatus, isLoading: isStatusLoading } = usePublicStatus();
+  const requiresInvite = !publicStatus.publicRegistrationEnabled;
+  const inviteCode = (searchParams.get('invite') ?? '').trim();
   const termsUrl = getAppConfig().termsUrl;
 
   usePageTitle(t('auth.setup.setupStepTitle'));
 
   const [step, setStep] = useState<SetupStep>('username');
-  const [isCheckingInvite, setIsCheckingInvite] = useState(requiresInvite && inviteCode.length > 0);
+  const [isInviteChecked, setIsInviteChecked] = useState(false);
   const [isInviteRejected, setIsInviteRejected] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const [agreedToTerms, setAgreedToTerms] = useState(false);
@@ -43,10 +46,10 @@ const Setup: React.FC = () => {
 
   // Check the invite link up front, so an invalid or used link fails before the user fills in the wizard.
   useEffect(() => {
-    if (!requiresInvite || inviteCode.length === 0) {
+    if (isStatusLoading || !requiresInvite || inviteCode.length === 0) {
       return;
     }
-    webApi.post<{ inviteCode: string }, unknown>('Auth/validate-invite-code', { inviteCode }, false)
+    webApi.post<{ inviteCode: string }, unknown>('auth/validate-invite-code', { inviteCode }, false)
       .catch((error: unknown) => {
         if (apiErrorCodeOf(error) === 'INVITE_CODE_INVALID') {
           setIsInviteRejected(true);
@@ -54,10 +57,12 @@ const Setup: React.FC = () => {
           setInviteError(apiErrorMessage(error, t, t('auth.setup.usernameStep.serverCommunicationError')));
         }
       })
-      .finally(() => setIsCheckingInvite(false));
-  }, [inviteCode, requiresInvite, t, webApi]);
+      .finally(() => setIsInviteChecked(true));
+  }, [inviteCode, isStatusLoading, requiresInvite, t, webApi]);
 
-  const isBlocked = isCheckingInvite || inviteError.length > 0;
+  const isCheckingInvite = requiresInvite && inviteCode.length > 0 && !isInviteChecked;
+  const isLoading = isStatusLoading || isCheckingInvite;
+  const isBlocked = isLoading || inviteError.length > 0;
   const isPasswordStepComplete = password.trim().length > 0 && (!termsUrl || agreedToTerms);
   const isNextEnabled = step === 'username' ? username.trim().length > 0 : step === 'password' ? isPasswordStepComplete : false;
   const stepIndex = STEPS.indexOf(step);
@@ -93,10 +98,10 @@ const Setup: React.FC = () => {
   };
 
   const onRegistered = useCallback((): void => {
-    navigate('/', { replace: true });
+    navigate('/sync', { replace: true });
   }, [navigate]);
 
-  if (requiresInvite && (inviteCode.length === 0 || isInviteRejected)) {
+  if (!isStatusLoading && requiresInvite && (inviteCode.length === 0 || isInviteRejected)) {
     return (
       <div className="flex flex-col items-center justify-center px-6 pt-8 pb-8 mx-auto md:h-screen relative">
         <Logo />
@@ -140,11 +145,7 @@ const Setup: React.FC = () => {
               e.preventDefault();
               goNext();
             }}>
-              {isCheckingInvite && (
-                <div className="flex justify-center items-center mt-10">
-                  <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-primary-500"></div>
-                </div>
-              )}
+              {isLoading && <RingLoadingIndicator className="mt-10" />}
               {inviteError.length > 0 && <AlertMessageError message={inviteError} />}
               {!isBlocked && step === 'username' && <UsernameStep defaultUsername={username} inviteCode={inviteCode || undefined} onUsernameChange={setUsername} />}
               {step === 'password' && <PasswordStep termsUrl={termsUrl} agreedToTerms={agreedToTerms} onAgreedToTermsChange={setAgreedToTerms} onPasswordChange={setPassword} />}

@@ -1,4 +1,4 @@
-import { ThemeColors as SharedColors } from '@aliasvault/models/colors';
+import { PrimaryColors, ThemeColors as SharedColors } from '@aliasvault/models/colors';
 
 /**
  * The colors used in the app, per color scheme. The shared theme colors come from core/assets/colors/palette.json,
@@ -25,7 +25,8 @@ export const Colors = {
     black: '#000000',
     modalBackground: 'rgba(75, 85, 99, 0.6)',
     modalSurface: SharedColors.light.background,
-    modalSurfaceRaised: '#ffffff',
+    modalSurfaceRaised: SharedColors.light.elevatedBackground,
+    refreshControlTint: PrimaryColors['300'],
   },
   dark: {
     ...SharedColors.dark,
@@ -47,7 +48,8 @@ export const Colors = {
     black: '#000000',
     modalBackground: 'rgba(0, 0, 0, 0.7)',
     modalSurface: '#1c1c1e',
-    modalSurfaceRaised: '#2c2c2e',
+    modalSurfaceRaised: SharedColors.dark.elevatedBackground,
+    refreshControlTint: PrimaryColors['300'],
   },
 } as const;
 
